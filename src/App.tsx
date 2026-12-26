@@ -6,6 +6,7 @@ import { translations } from './constants';
 import { filterEntityTree } from './utils/treeUtils';
 import { countUniqueFeatures, findFeatureNode } from './utils/FeatureUtils';
 import { saveJsonFile } from './utils/fileUtils';
+import { revokeKeyDataMedia } from './utils/imageUtils';
 import {
   FeaturesPanel,
   EntitiesPanel,
@@ -60,6 +61,15 @@ const App: React.FC = () => {
   const toastIdCounter = useRef(0);
   const prevDiscardedCountRef = useRef(0);
   const isFeatureUpdateRef = useRef(false);
+  const keyDataRef = useRef<KeyData | null>(null);
+
+  const replaceKeyData = useCallback((next: KeyData | null) => {
+    if (keyDataRef.current && keyDataRef.current !== next) {
+      revokeKeyDataMedia(keyDataRef.current);
+    }
+    keyDataRef.current = next;
+    setKeyData(next);
+  }, []);
 
   // AI Panel Resizing State
   const MIN_AI_PANEL_WIDTH = 350;
@@ -105,11 +115,12 @@ const App: React.FC = () => {
     if (savedLang && Object.keys(translations).includes(savedLang)) {
       setLang(savedLang);
     } else {
-      const browserLangCode = navigator.language.split('-')[0] as keyof typeof translations;
-      if (browserLangCode === 'pt-br') { // Special case for pt-br
-        setLang('pt-br');
-      } else if (Object.keys(translations).includes(browserLangCode)) {
-        setLang(browserLangCode as Language);
+      const browserLang = navigator.language.toLowerCase();
+      const browserLangBase = browserLang.split('-')[0];
+      if (Object.keys(translations).includes(browserLang)) {
+        setLang(browserLang as Language);
+      } else if (Object.keys(translations).includes(browserLangBase)) {
+        setLang(browserLangBase as Language);
       } else {
         setLang('en');
       }
@@ -408,7 +419,7 @@ const App: React.FC = () => {
     }
     setIsLoading(true);
     setError(null);
-    setKeyData(null);
+    replaceKeyData(null);
     resetKey();
     setIdentifyChatHistory([]);
 
@@ -418,11 +429,12 @@ const App: React.FC = () => {
       if (targetMode === 'identify') {
         const saved = await convertAndSaveKey(data);
         if (!saved) {
+          revokeKeyDataMedia(data);
           addToast(t('canceled' as any));
           return;
         }
       }
-      setKeyData(data);
+      replaceKeyData(data);
       setAppMode(targetMode);
       setIsHome(false);
       setSidebarOpen(false);
@@ -448,7 +460,7 @@ const App: React.FC = () => {
           const parser = new LucidKeyParser();
           const loadedKeyData = parser.processDraftKey(data);
 
-          setKeyData(loadedKeyData);
+          replaceKeyData(loadedKeyData);
           resetKey();
           setIdentifyChatHistory([]);
         } else {
@@ -854,7 +866,7 @@ const App: React.FC = () => {
                       onTestKey={(draft) => {
                         const parser = new LucidKeyParser();
                         const loadedKeyData = parser.processDraftKey(draft);
-                        setKeyData(loadedKeyData);
+                        replaceKeyData(loadedKeyData);
                         resetKey();
                         setIdentifyChatHistory([]);
                         setDraftKeyData(draft);

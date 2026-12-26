@@ -137,8 +137,15 @@ export const AIAssistant: React.FC<AIAssistantProps> = ({ isVisible, onClose, ke
             if (features.length > 0) {
               const matchingEntities = keyData ? findMatchingEntities(features, keyData) : [];
               const count = matchingEntities.length;
+              const escapeHtml = (value: string) =>
+                value
+                  .replace(/&/g, '&amp;')
+                  .replace(/</g, '&lt;')
+                  .replace(/>/g, '&gt;')
+                  .replace(/"/g, '&quot;')
+                  .replace(/'/g, '&#39;');
               const matchesText = matchingEntities
-                .map(e => `<span class="clickable-entity text-accent font-semibold cursor-pointer hover:underline" data-id="${e.id}">${e.name}</span>`)
+                .map(e => `<span class="clickable-entity text-accent font-semibold cursor-pointer hover:underline" data-id="${escapeHtml(e.id)}">${escapeHtml(e.name)}</span>`)
                 .join(', ');
 
               let baseText = '';
@@ -347,7 +354,7 @@ export const AIAssistant: React.FC<AIAssistantProps> = ({ isVisible, onClose, ke
 5. In "scores", use "feature_name", "state_name" (if categorical), and "score_value" (e.g. "Common", "Rare", "Uncertain" for states, or a numeric range like "10-20" for numeric features). If the feature or state already exists in the "Context (Current Draft)", you MUST also provide their respective "feature_id" and "state_id" matching the exact IDs in the Context.
 6. Respond with a helpful conversational answer in the "answer" field explaining your suggestions.
 7. Leave "updated_description", "features_used", and "entities_used" empty.
-8. **Language:** Always formulate your "answer", names, descriptions, and states in Portuguese (Brazil).
+8. **Language:** Always formulate your "answer", names, descriptions, and states in ${targetLanguage}.
 9. **JSON Output:** Respond ONLY with a single JSON object matching the required schema.
 10. **Context (Current Draft):**
 Features: ${JSON.stringify(compactFeatures)}
@@ -417,7 +424,7 @@ ${relevantEntityProfiles.length > 0 ? JSON.stringify(relevantEntityProfiles) : `
         } catch (err: any) {
           lastError = err;
           console.warn(`Model ${model} failed, trying next... Error:`, err.message);
-          if (err.message && err.message.includes('Invalid API key')) {
+          if (err.message === 'errInvalidApiKey') {
             break;
           }
         }

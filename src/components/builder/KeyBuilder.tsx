@@ -315,16 +315,17 @@ export const KeyBuilder: React.FC<KeyBuilderProps> = ({ onExit, initialData, bui
     return true;
   };
 
-  const exportJson = async () => {
+  const exportJson = async (): Promise<boolean> => {
     if (!validateDraftKey(draftKey)) {
       appContext.addToast(appContext.t('errValidationFailed'));
-      return;
+      return false;
     }
     const fileName = `${draftKey.title.replace(/[^a-z0-9]/gi, '_').toLowerCase() || 'draft_key'}.json`;
     const saved = await saveJsonFile(fileName, draftKey);
     if (saved) {
       setHistoryState(prev => ({ ...prev, savedHistoryIndex: prev.historyIndex }));
     }
+    return saved;
   };
 
   const updateFeatureMedia = (featureId: string, index: number, updates: Partial<Media>) => {
@@ -780,7 +781,7 @@ export const KeyBuilder: React.FC<KeyBuilderProps> = ({ onExit, initialData, bui
             </div>
             <div className="flex flex-col-reverse md:flex-row justify-end gap-3 mt-2">
               <button onClick={() => setKeyPromptMode(null)} className="w-full md:w-auto px-5 py-2.5 hover:bg-hover-bg/80 rounded-xl font-bold text-gray-500 transition-all duration-300 cursor-pointer">{t('cancel')}</button>
-              <button onClick={() => { exportJson(); handleConfirmPrompt(); }} className="w-full md:w-auto justify-center px-5 py-2.5 bg-panel-bg border border-white/20 dark:border-white/10 rounded-xl hover:bg-hover-bg/80 hover:shadow-md transition-all duration-300 shadow-sm font-bold flex items-center gap-2 cursor-pointer"><Icon name="FileJson" size={16} /> {t('exportJson')}</button>
+              <button onClick={async () => { const saved = await exportJson(); if (saved) handleConfirmPrompt(); }} className="w-full md:w-auto justify-center px-5 py-2.5 bg-panel-bg border border-white/20 dark:border-white/10 rounded-xl hover:bg-hover-bg/80 hover:shadow-md transition-all duration-300 shadow-sm font-bold flex items-center gap-2 cursor-pointer"><Icon name="FileJson" size={16} /> {t('exportJson')}</button>
               <button onClick={handleConfirmPrompt} className="w-full md:w-auto justify-center px-5 py-2.5 bg-red-500/95 backdrop-blur-md border border-white/20 text-white rounded-xl hover:bg-red-600 transition-all duration-300 shadow-md hover:shadow-lg font-bold cursor-pointer">{cachedKeyPromptMode === 'new' ? t('kbDiscardAndCreate' as any) : t('kbDiscardAndOpen' as any)}</button>
             </div>
           </div>

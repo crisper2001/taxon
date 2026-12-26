@@ -155,6 +155,7 @@ export const translations = {
         kbMatchTypeHelp: 'OR: Matches any selected state.\nAND: Matches all selected states.\nSINGLE: Restricts to a single selection.',
         formatLucid: 'Lucid', formatNative: 'Taxon JSON', formatLucidDesc: 'Imported from Lucid Key format', formatNativeDesc: 'Native Taxon Key format',
         selectImportModePrompt: 'How would you like to open this key?',
+        clearScores: 'Clear existing scores', builderMode: 'Key Builder', closeKey: 'Close Key',
     },
     'pt-br': {
         openNativeKey: 'Abrir Chave', clearFeatures: 'Limpar Características', preferences: 'Preferências', assistant: 'Spot',
@@ -294,6 +295,7 @@ export const translations = {
         kbMatchTypeHelp: 'OU: Corresponde a qualquer estado selecionado.\nE: Corresponde a todos os estados selecionados.\nÚNICA: Restringe a uma única seleção.',
         formatLucid: 'Lucid', formatNative: 'Taxon JSON', formatLucidDesc: 'Importado do formato Lucid Key', formatNativeDesc: 'Formato nativo Taxon Key',
         selectImportModePrompt: 'Como você deseja abrir esta chave?',
+        clearScores: 'Limpar pontuações existentes', builderMode: 'Criador de Chaves', closeKey: 'Fechar Chave',
     },
     'pt-pt': {
         openNativeKey: 'Abrir Chave', clearFeatures: 'Limpar Características', preferences: 'Preferências', assistant: 'Spot',
@@ -433,6 +435,7 @@ export const translations = {
         kbMatchTypeHelp: 'OU: Corresponde a qualquer estado selecionado.\nE: Corresponde a todos os estados selecionados.\nÚNICA: Restringe a uma única seleção.',
         formatLucid: 'Lucid', formatNative: 'Taxon JSON', formatLucidDesc: 'Importado do formato Lucid Key', formatNativeDesc: 'Formato nativo Taxon Key',
         selectImportModePrompt: 'Como deseja abrir esta chave?',
+        clearScores: 'Limpar pontuações existentes', builderMode: 'Criador de Chaves', closeKey: 'Fechar Chave',
     },
     'es': {
         openNativeKey: 'Abrir Clave', clearFeatures: 'Borrar Características', preferences: 'Preferencias', assistant: 'Spot',
@@ -572,6 +575,7 @@ export const translations = {
         kbMatchTypeHelp: 'O: Coincide con cualquier estado seleccionado.\nY: Coincide con todos los estados seleccionados.\nÚNICA: Restringe a una sola selección.',
         formatLucid: 'Lucid', formatNative: 'Taxon JSON', formatLucidDesc: 'Importado del formato Lucid Key', formatNativeDesc: 'Formato nativo Taxon Key',
         selectImportModePrompt: '¿Cómo desea abrir esta clave?',
+        clearScores: 'Borrar puntuaciones existentes', builderMode: 'Constructor de Claves', closeKey: 'Cerrar Clave',
     },
     'ru': {
         openNativeKey: 'Открыть ключ', clearFeatures: 'Очистить признаки', preferences: 'Настройки', assistant: 'Барбос',
@@ -710,6 +714,7 @@ export const translations = {
         errValidationFailed: 'В вашем черновике есть пустые или недействительные обязательные поля.',
         confirmDiscardChanges: 'У вас есть несохраненные изменения. Вы уверены, что хотите отказаться от них?',
         discard: 'Отказаться',
+        clearScores: 'Очистить существующие оценки', builderMode: 'Конструктор ключей', closeKey: 'Закрыть ключ',
     },
     'zh': {
         openNativeKey: '打开密钥', clearFeatures: '清除特征', preferences: '偏好设置', assistant: 'Spot',
@@ -841,6 +846,7 @@ export const translations = {
         errNetworkError: '网络连接错误。请检查您的网络连接并重试。', errApiUnknown: '与AI服务通信时发生错误。', errTitleRequired: '标题是必填项。',
         errNameRequired: '名称是必填项。', errValidationFailed: '您的草稿中存在空白或无效的必填字段。',
         confirmDiscardChanges: '您有未保存的更改。确定要放弃它们吗？', discard: '放弃', aiSuggestions: 'AI建议',
+        clearScores: '清除现有评分', builderMode: '检索表编辑器', closeKey: '关闭检索表',
     },
     'ja': {
         openNativeKey: 'キーを開く', clearFeatures: '特徴をクリア', preferences: '設定', assistant: 'スポット',
@@ -974,6 +980,7 @@ export const translations = {
         errNetworkError: 'ネットワーク接続エラー。インターネット接続を確認して再試行してください。', errApiUnknown: 'AIサービスとの通信中にエラーが発生しました。',
         errTitleRequired: 'タイトルは必須です。', errNameRequired: '名前は必須です。', errValidationFailed: '下書きに未入力または無効な必須項目があります。',
         confirmDiscardChanges: '保存されていない変更があります。破棄してもよろしいですか？', discard: '破棄', aiSuggestions: 'AIの提案',
+        clearScores: '既存のスコアを消去', builderMode: 'キービルダー', closeKey: 'キーを閉じる',
     },
     'ko': {
         openNativeKey: '키 열기', clearFeatures: '특징 지우기', preferences: '환경설정', assistant: '스팟',
@@ -1108,6 +1115,7 @@ export const translations = {
         errTitleRequired: '제목은 필수입니다.', errNameRequired: '이름은 필수입니다.',
         errValidationFailed: '초안에 비어 있거나 잘못된 필수 필드가 있습니다.', confirmDiscardChanges: '저장되지 않은 변경 사항이 있습니다. 삭제하시겠습니까?',
         discard: '삭제', aiSuggestions: 'AI 제안',
+        clearScores: '기존 점수 지우기', builderMode: '검색표 편집기', closeKey: '검색표 닫기',
     },
     'fr': {
         openNativeKey: 'Ouvrir la Clé', clearFeatures: 'Effacer les caractéristiques', preferences: 'Préférences', assistant: 'Spot',
@@ -1244,6 +1252,7 @@ export const translations = {
         errValidationFailed: 'Il y a des champs obligatoires vides ou invalides dans votre brouillon.',
         confirmDiscardChanges: 'Vous avez des modifications non enregistrées. Êtes-vous sûr de vouloir les abandonner ?',
         discard: 'Abandonner', aiSuggestions: 'Suggestions IA',
+        clearScores: 'Effacer les scores existants', builderMode: 'Constructeur de clés', closeKey: 'Fermer la clé',
     },
     'de': {
         openNativeKey: 'Schlüssel öffnen', clearFeatures: 'Merkmale löschen', preferences: 'Einstellungen', assistant: 'Spot',
@@ -1380,6 +1389,7 @@ export const translations = {
         errValidationFailed: 'Es gibt leere oder ungültige Pflichtfelder in Ihrem Entwurf.',
         confirmDiscardChanges: 'Sie haben ungespeicherte Änderungen. Sind Sie sicher, dass Sie diese verwerfen möchten?',
         discard: 'Verwerfen', aiSuggestions: 'KI-Vorschläge',
+        clearScores: 'Vorhandene Werte löschen', builderMode: 'Schlüssel-Editor', closeKey: 'Schlüssel schließen',
     },
     'la': {
         openNativeKey: 'Aperi Clavem Nativam', clearFeatures: 'Proprietates Purgare', preferences: 'Praeferentiae', assistant: 'Spotus',
@@ -1516,6 +1526,7 @@ export const translations = {
         errValidationFailed: 'Sunt agri mandatorii vacui aut invalidi in adumbratione tua.',
         confirmDiscardChanges: 'Habes mutationes non servatas. Certe vis eas abicere?', discard: 'Abicere',
         aiSuggestions: 'AI Suggestiones',
+        clearScores: 'Dele notas existentes', builderMode: 'Aedificator Clavis', closeKey: 'Claude Clavem',
     },
     'it': {
         openNativeKey: 'Apri Chiave', clearFeatures: 'Cancella Caratteristiche', preferences: 'Preferenze', assistant: 'Spot',
@@ -1652,6 +1663,7 @@ export const translations = {
         errValidationFailed: 'Ci sono campi obbligatori vuoti o non validi nella bozza.',
         confirmDiscardChanges: 'Hai modifiche non salvate. Sei sicuro di volerle scartare?', discard: 'Scarta',
         aiSuggestions: 'Suggerimenti IA',
+        clearScores: 'Cancella i punteggi esistenti', builderMode: 'Generatore di chiavi', closeKey: 'Chiudi chiave',
     },
     'el': {
         openNativeKey: 'Άνοιγμα Κλειδιού', clearFeatures: 'Καθαρισμός Χαρακτηριστικών', preferences: 'Προτιμήσεις', assistant: 'Spot',
@@ -1788,6 +1800,7 @@ export const translations = {
         errValidationFailed: 'Υπάρχουν κενά ή μη έγκυρα υποχρεωτικά πεδία στο πρόχειρό σας.',
         confirmDiscardChanges: 'Έχετε μη αποθηκευμένες αλλαγές. Είστε σίγουροι ότι θέλετε να τις απορρίψετε;',
         discard: 'Απόρριψη', aiSuggestions: 'Προτάσεις AI',
+        clearScores: 'Εκκαθάριση υπαρχουσών βαθμολογιών', builderMode: 'Δημιουργός κλειδιού', closeKey: 'Κλείσιμο κλειδιού',
     },
     'hi': {
         openNativeKey: 'कुंजी खोलें', clearFeatures: 'विशेषताएं साफ़ करें', preferences: 'प्राथमिकताएं', assistant: 'स्पॉट',
@@ -1923,6 +1936,7 @@ export const translations = {
         errNameRequired: 'नाम आवश्यक है।', errValidationFailed: 'आपके ड्राफ्ट में खाली या अमान्य अनिवार्य फ़ील्ड हैं।',
         confirmDiscardChanges: 'आपके पास सहेजे न गए परिवर्तन हैं। क्या आप वाकई उन्हें छोड़ना चाहते हैं?',
         discard: 'छोड़ें', aiSuggestions: 'एआई सुझाव',
+        clearScores: 'मौजूदा स्कोर साफ़ करें', builderMode: 'कुंजी निर्माता', closeKey: 'कुंजी बंद करें',
     },
     'ar': {
         openNativeKey: 'فتح المفتاح', clearFeatures: 'مسح الميزات', preferences: 'التفضيلات', assistant: 'سبوت',
@@ -2058,6 +2072,7 @@ export const translations = {
         errNameRequired: 'الاسم مطلوب.', errValidationFailed: 'توجد حقول إلزامية فارغة أو غير صالحة في مسودتك.',
         confirmDiscardChanges: 'لديك تغييرات غير محفوظة. هل أنت متأكد أنك تريد تجاهلها؟', discard: 'تجاهل',
         aiSuggestions: 'اقتراحات الذكاء الاصطناعي',
+        clearScores: 'مسح الدرجات الحالية', builderMode: 'منشئ المفاتيح', closeKey: 'إغلاق المفتاح',
     },
     'he': {
         openNativeKey: 'פתח מפתח', clearFeatures: 'נקה תכונות', preferences: 'העדפות', assistant: 'ספוט',
@@ -2193,5 +2208,6 @@ export const translations = {
         errNameRequired: 'שם הוא שדה חובה.', errValidationFailed: 'ישנם שדות חובה ריקים או לא תקינים בטיוטה שלך.',
         confirmDiscardChanges: 'יש לך שינויים שלא נשמרו. האם אתה בטוח שברצונך לבטל אותם?', discard: 'בטל',
         aiSuggestions: 'הצעות AI',
+        clearScores: 'נקה ציונים קיימים', builderMode: 'בונה מפתחות', closeKey: 'סגור מפתח',
     }
 };

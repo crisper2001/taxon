@@ -73,7 +73,7 @@ export const MarkdownToolbar: React.FC<MarkdownToolbarProps> = ({ textareaRef, o
       <button type="button" onClick={() => insertBlockFormatting('- ')} className="p-1 hover:bg-hover-bg rounded text-gray-500 hover:text-accent transition-colors cursor-pointer shrink-0" title="Bulleted List"><Icon name="List" size={14} /></button>
       <button type="button" onClick={() => insertBlockFormatting('1. ')} className="p-1 hover:bg-hover-bg rounded text-gray-500 hover:text-accent transition-colors cursor-pointer shrink-0" title="Numbered List"><Icon name="ListOrdered" size={14} /></button>
       <div className="w-px h-3 bg-border mx-1 shrink-0" />
-      <button type="button" onClick={() => insertFormatting('', '')} className="p-1 hover:bg-hover-bg rounded text-gray-500 hover:text-accent transition-colors cursor-pointer shrink-0" title="Link (Ctrl/Cmd+K)"><Icon name="Link" size={14} /></button>
+      <button type="button" onClick={() => insertFormatting('[', '](url)')} className="p-1 hover:bg-hover-bg rounded text-gray-500 hover:text-accent transition-colors cursor-pointer shrink-0" title="Link (Ctrl/Cmd+K)"><Icon name="Link" size={14} /></button>
     </div>
   );
 };
