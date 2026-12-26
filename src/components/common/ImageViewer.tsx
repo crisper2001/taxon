@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Icon } from './Icon';
 import { useAppContext } from '../../context/AppContext';
+import { useSwipe } from '../../hooks';
 import type { Media } from '../../types';
 
 interface ImageViewerProps {
@@ -14,10 +15,15 @@ interface ImageViewerProps {
 export const ImageViewer: React.FC<ImageViewerProps> = ({ media, altText, noImageText, onImageClick, className = '' }) => {
   const { t } = useAppContext();
   const [currentImageIndex, setCurrentImageIndex] = useState(0);
-  const [swipeOffset, setSwipeOffset] = useState(0);
-  const [isSwiping, setIsSwiping] = useState(false);
-  const touchStart = useRef<{ x: number, y: number } | null>(null);
   const thumbnailsContainerRef = useRef<HTMLDivElement>(null);
+
+  const { swipeOffset, isSwiping, handleTouchStart: swipeStart, handleTouchMove: swipeMove, handleTouchEnd: swipeEnd } = useSwipe(
+    () => setCurrentImageIndex((prev) => prev < media.length - 1 ? prev + 1 : prev),
+    () => setCurrentImageIndex((prev) => prev > 0 ? prev - 1 : prev),
+    currentImageIndex === 0,
+    currentImageIndex === media.length - 1,
+    { preventDefault: false }
+  );
 
   useEffect(() => {
     setCurrentImageIndex(0);
@@ -63,52 +69,22 @@ export const ImageViewer: React.FC<ImageViewerProps> = ({ media, altText, noImag
   const handleTouchStart = (e: React.TouchEvent) => {
     if (media.length > 1) {
       e.stopPropagation();
-      touchStart.current = { x: e.touches[0].clientX, y: e.touches[0].clientY };
-      setIsSwiping(false);
-      setSwipeOffset(0);
+      swipeStart(e);
     }
   };
 
   const handleTouchMove = (e: React.TouchEvent) => {
-    if (media.length > 1) e.stopPropagation();
-    if (!touchStart.current || media.length <= 1) return;
-    const currentX = e.touches[0].clientX;
-    const currentY = e.touches[0].clientY;
-    const deltaX = currentX - touchStart.current.x;
-    const deltaY = currentY - touchStart.current.y;
-
-    if (!isSwiping) {
-      if (Math.abs(deltaX) > Math.abs(deltaY) && Math.abs(deltaX) > 10) {
-        setIsSwiping(true);
-      } else if (Math.abs(deltaY) > 10) {
-        touchStart.current = null;
-        return;
-      }
-    }
-
-    if (isSwiping) {
-      let effectiveDelta = deltaX;
-      if (currentImageIndex === 0 && deltaX > 0) effectiveDelta *= 0.3;
-      if (currentImageIndex === media.length - 1 && deltaX < 0) effectiveDelta *= 0.3;
-      setSwipeOffset(effectiveDelta);
+    if (media.length > 1) {
+      e.stopPropagation();
+      swipeMove(e);
     }
   };
 
   const handleTouchEnd = (e: React.TouchEvent) => {
-    if (media.length > 1) e.stopPropagation();
-    if (!touchStart.current || media.length <= 1) {
-      setIsSwiping(false);
-      setSwipeOffset(0);
-      return;
+    if (media.length > 1) {
+      e.stopPropagation();
+      swipeEnd(e);
     }
-    if (isSwiping) {
-      const deltaX = e.changedTouches[0].clientX - touchStart.current.x;
-      if (deltaX < -50) setCurrentImageIndex((prev) => prev < media.length - 1 ? prev + 1 : prev);
-      else if (deltaX > 50) setCurrentImageIndex((prev) => prev > 0 ? prev - 1 : prev);
-    }
-    setIsSwiping(false);
-    setSwipeOffset(0);
-    touchStart.current = null;
   };
 
   return (

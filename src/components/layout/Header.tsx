@@ -12,9 +12,7 @@ interface HeaderProps {
 }
 
 export const Header: React.FC<HeaderProps> = ({ isSidebarOpen, setSidebarOpen, leftActions, centerContent, onLogoClick }) => {
-  const appContext = useAppContext();
-  const { keyData, isLoading, error, statusText, isAiPanelVisible, setAiPanelVisible, openKeyInfo, t, appMode, triggerOpenNativeKey, exportLoadedKeyToNative, openPreferences, enableAi } = appContext;
-  const closeKey = (appContext as any).closeKey;
+  const { keyData, isLoading, error, statusText, isAiPanelVisible, setAiPanelVisible, openKeyInfo, t, appMode, triggerOpenNativeKey, openPreferences, enableAi, closeKey } = useAppContext();
   const handleLogoClick = onLogoClick || closeKey;
 
   return (

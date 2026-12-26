@@ -1,8 +1,9 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Panel } from './Panel';
-import type { KeyData, ChosenFeature, FeatureNode } from '../../types';
+import type { KeyData, ChosenFeature } from '../../types';
 import { RenderFeatureNode } from './FeatureNodeRenderer';
 import { useSearchAutoScroll } from '../../hooks';
+import { findMatchingFeatureIds } from '../../utils/treeUtils';
 
 // --- FeaturesPanel ---
 interface FeaturesPanelProps {
@@ -19,6 +20,7 @@ export const FeaturesPanel: React.FC<FeaturesPanelProps> = React.memo(({ keyData
   const containerRef = useRef<HTMLDivElement>(null);
   const [currentMatchIndex, setCurrentMatchIndex] = useState(0);
   const [matchCount, setMatchCount] = useState(0);
+  const hadSearchRef = useRef(false);
   // Note: we require `FeatureNodeRenderer.tsx` to bind data-search-match="true" for full support.
 
   const handleToggleNode = (id: string) => {
@@ -33,41 +35,15 @@ export const FeaturesPanel: React.FC<FeaturesPanelProps> = React.memo(({ keyData
   useEffect(() => {
     if (!searchTerm) {
       setMatchingIds(null);
-      if (matchingIds !== null) {
+      if (hadSearchRef.current) {
         setExpandedNodes(prev => prev.size > 0 ? new Set() : prev);
+        hadSearchRef.current = false;
       }
       return;
     }
 
-    const newMatching = new Set<string>();
-    const newExpanded = new Set<string>();
-    const lowerCaseSearchTerm = searchTerm.toLowerCase();
-
-    const findMatches = (nodes: FeatureNode[], parents: string[]): boolean => {
-      let subtreeHasMatch = false;
-      for (const node of nodes) {
-        const selfMatches = node.name.toLowerCase().includes(lowerCaseSearchTerm);
-        let childrenMatch = false;
-        if (node.isState || node.type === 'numeric') {
-          if (selfMatches) subtreeHasMatch = true;
-        } else {
-          parents.push(node.id);
-          childrenMatch = findMatches(node.children, parents);
-          parents.pop();
-        }
-
-        if (selfMatches) {
-          newMatching.add(node.id);
-        }
-        if (selfMatches || childrenMatch) {
-          subtreeHasMatch = true;
-          parents.forEach(p => newExpanded.add(p));
-        }
-      }
-      return subtreeHasMatch;
-    };
-
-    findMatches(keyData.featureTree, []);
+    hadSearchRef.current = true;
+    const { matchingIds: newMatching, expandedIds: newExpanded } = findMatchingFeatureIds(keyData.featureTree, searchTerm);
     setMatchingIds(newMatching);
     setExpandedNodes(newExpanded);
   }, [searchTerm, keyData.featureTree]);

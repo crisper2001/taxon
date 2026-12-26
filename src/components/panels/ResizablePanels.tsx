@@ -1,6 +1,7 @@
 import React, { useState, useRef, useCallback, useEffect } from 'react';
 import { Icon, type IconName } from '../common/Icon';
 import { useAppContext } from '../../context/AppContext';
+import { useSwipe } from '../../hooks';
 
 interface ResizablePanelsProps {
     children: React.ReactNode[];
@@ -39,65 +40,13 @@ export const ResizablePanels: React.FC<ResizablePanelsProps> = ({ children, bott
     }, [layout]);
 
     const [isResizing, setIsResizing] = useState(false);
-    const touchStart = useRef<{ x: number, y: number } | null>(null);
-    const [swipeOffset, setSwipeOffset] = useState(0);
-    const [isSwiping, setIsSwiping] = useState(false);
-
-    const handleTouchStart = (e: React.TouchEvent) => {
-        touchStart.current = { x: e.touches[0].clientX, y: e.touches[0].clientY };
-        setIsSwiping(false);
-        setSwipeOffset(0);
-    };
-
-    const handleTouchMove = (e: React.TouchEvent) => {
-        if (!touchStart.current || !bottomBarItems) return;
-        const currentX = e.touches[0].clientX;
-        const currentY = e.touches[0].clientY;
-        const deltaX = currentX - touchStart.current.x;
-        const deltaY = currentY - touchStart.current.y;
-
-        if (!isSwiping) {
-            if (Math.abs(deltaX) > Math.abs(deltaY) && Math.abs(deltaX) > 10) {
-                setIsSwiping(true);
-            } else if (Math.abs(deltaY) > 10) {
-                touchStart.current = null;
-                return;
-            }
-        }
-
-        if (isSwiping) {
-            if (e.cancelable) e.preventDefault();
-            let effectiveDelta = deltaX;
-            // Add rubber-band resistance if trying to swipe past boundaries
-            if (mobileTab === 0 && deltaX > 0) effectiveDelta *= 0.3;
-            if (mobileTab === bottomBarItems.length - 1 && deltaX < 0) effectiveDelta *= 0.3;
-            setSwipeOffset(effectiveDelta);
-        }
-    };
-
-    const handleTouchEnd = (e: React.TouchEvent) => {
-        if (!touchStart.current || !bottomBarItems) {
-            setIsSwiping(false);
-            setSwipeOffset(0);
-            return;
-        }
-
-        if (isSwiping) {
-            const deltaX = e.changedTouches[0].clientX - touchStart.current.x;
-            if (deltaX < -50) setMobileTab(prev => Math.min(prev + 1, bottomBarItems.length - 1));
-            else if (deltaX > 50) setMobileTab(prev => Math.max(prev - 1, 0));
-        }
-        
-        setIsSwiping(false);
-        setSwipeOffset(0);
-        touchStart.current = null;
-    };
-
-    const handleTouchCancel = () => {
-        setIsSwiping(false);
-        setSwipeOffset(0);
-        touchStart.current = null;
-    };
+    const maxTabIndex = bottomBarItems ? bottomBarItems.length - 1 : 0;
+    const { swipeOffset, isSwiping, handleTouchStart, handleTouchMove, handleTouchEnd, handleTouchCancel } = useSwipe(
+        () => { if (bottomBarItems) setMobileTab(prev => Math.min(prev + 1, maxTabIndex)); },
+        () => { if (bottomBarItems) setMobileTab(prev => Math.max(prev - 1, 0)); },
+        mobileTab === 0,
+        mobileTab === maxTabIndex
+    );
 
     const handleMouseDown = (e: React.MouseEvent, type: 'v' | 'h') => {
         e.preventDefault();

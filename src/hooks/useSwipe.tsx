@@ -1,6 +1,13 @@
 import React, { useState, useRef } from 'react';
 
-export const useSwipe = (onSwipeLeft: () => void, onSwipeRight: () => void, leftConstraint = false, rightConstraint = false) => {
+export const useSwipe = (
+    onSwipeLeft: () => void,
+    onSwipeRight: () => void,
+    leftConstraint = false,
+    rightConstraint = false,
+    options?: { preventDefault?: boolean }
+) => {
+    const shouldPreventDefault = options?.preventDefault ?? true;
     const [swipeOffset, setSwipeOffset] = useState(0);
     const [isSwiping, setIsSwiping] = useState(false);
     const touchStart = useRef<{ x: number, y: number } | null>(null);
@@ -26,7 +33,7 @@ export const useSwipe = (onSwipeLeft: () => void, onSwipeRight: () => void, left
         }
 
         if (isSwiping) {
-            if (e.cancelable) e.preventDefault();
+            if (shouldPreventDefault && e.cancelable) e.preventDefault();
             let effectiveDelta = deltaX;
             if (leftConstraint && deltaX > 0) effectiveDelta *= 0.3;
             if (rightConstraint && deltaX < 0) effectiveDelta *= 0.3;

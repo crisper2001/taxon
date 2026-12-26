@@ -1,3 +1,4 @@
+export { useAutoHideFooter } from './useAutoHideFooter';
 export { useKeyFiltering } from './useKeyFiltering';
 export { useResizablePanel } from './useResizablePanel';
 export { useSearchAutoScroll } from './useSearchAutoScroll';

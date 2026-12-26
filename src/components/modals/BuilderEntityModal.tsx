@@ -18,8 +18,6 @@ interface BuilderEntityModalProps {
   setDragOverId: (id: string | null) => void;
   draggedMedia: any;
   setDraggedMedia: (media: any) => void;
-  reorderEntityMedia: (entityId: string, from: number, to: number) => void;
-  handleAddImages: (files: FileList | File[] | null, id: string) => void;
   setEditingMedia: (media: any) => void;
   ghostRef: React.RefObject<HTMLDivElement>;
   lastTouchPos: MutableRefObject<{ x: number, y: number }>;
@@ -28,7 +26,7 @@ interface BuilderEntityModalProps {
 
 export const BuilderEntityModal: React.FC<BuilderEntityModalProps> = ({
   isOpen, onClose, selectedEntity, t, updateEntity, duplicateEntity, setDeleteTarget,
-  dragOverId, setDragOverId, draggedMedia, setDraggedMedia, reorderEntityMedia, handleAddImages,
+  dragOverId, setDragOverId, draggedMedia, setDraggedMedia,
   setEditingMedia, ghostRef, lastTouchPos, touchTimeout
 }) => {
   // Cached entity object to keep rendering during close animation

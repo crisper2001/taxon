@@ -1,4 +1,5 @@
 import React, { useRef } from 'react';
+import { hasCycle } from '../utils/treeUtils';
 
 interface UseTreeDragAndDropProps<T> {
     items: T[];
@@ -20,14 +21,7 @@ export const useTreeDragAndDrop = <T extends { id: string; parentId?: string }>(
     const lastTouchPos = useRef({ x: 0, y: 0 });
     const initialTouchPos = useRef({ x: 0, y: 0 });
 
-    const isCycle = (draggedId: string, targetId: string) => {
-        let current: string | undefined = targetId;
-        while (current) {
-            if (current === draggedId) return true;
-            current = items.find(x => x.id === current)?.parentId;
-        }
-        return false;
-    };
+    const isCycle = (draggedId: string, targetId: string) => hasCycle(items, draggedId, targetId);
 
     const onDragStart = (e: React.DragEvent, id: string) => {
         e.stopPropagation();

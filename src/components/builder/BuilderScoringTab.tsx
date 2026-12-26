@@ -2,8 +2,10 @@ import React, { useState, useRef, useCallback, useMemo, useEffect } from 'react'
 import { createPortal } from 'react-dom';
 import { Icon } from '../common/Icon';
 import type { DraftKeyData } from '../../types';
-import { CustomSelect } from '../common';
 import { Modal, ConfirmModal } from '../modals';
+import { useAutoHideFooter } from '../../hooks';
+import { getDefaultStateValues } from '../../utils/builderUtils';
+import { formatUnitSymbol } from '../../utils/FeatureUtils';
 
 const flattenHierarchy = <T extends { id: string, parentId?: string }>(items: T[]): { item: T, depth: number }[] => {
   const result: { item: T, depth: number }[] = [];
@@ -44,23 +46,7 @@ export const BuilderScoringTab: React.FC<BuilderScoringTabProps> = React.memo(({
   const lastEditingNumeric = useRef<{ entityId: string, featureId: string, min: string, max: string } | null>(null);
   if (editingNumeric) lastEditingNumeric.current = editingNumeric;
   const currentEditingNumeric = editingNumeric || lastEditingNumeric.current;
-  const [isFooterVisible, setIsFooterVisible] = useState(false);
-  const hideTimeoutRef = useRef<NodeJS.Timeout | null>(null);
-
-  const showFooter = useCallback(() => {
-    if (hideTimeoutRef.current) clearTimeout(hideTimeoutRef.current);
-    setIsFooterVisible(true);
-  }, []);
-
-  const hideFooter = useCallback(() => {
-    hideTimeoutRef.current = setTimeout(() => {
-      setIsFooterVisible(false);
-    }, 300);
-  }, []);
-
-  useEffect(() => {
-    return () => { if (hideTimeoutRef.current) clearTimeout(hideTimeoutRef.current); };
-  }, []);
+  const { isFooterVisible, showFooter, hideFooter } = useAutoHideFooter();
 
   const tableRef = useRef<HTMLTableElement>(null);
   const lastHighlighted = useRef<HTMLElement[]>([]);
@@ -198,14 +184,6 @@ export const BuilderScoringTab: React.FC<BuilderScoringTabProps> = React.memo(({
     setIsClearMatrixModalOpen(false);
   }, [updateDraftKey]);
 
-  const getDefaultStateValues = (t: any) => [
-    { id: '1', name: t('kbScoreCommon') || 'Common' },
-    { id: '2', name: t('kbScoreRare') || 'Rare' },
-    { id: '3', name: t('scoreUncertain') || 'Uncertain' },
-    { id: '4', name: t('scoreCommonMisinterpret') || 'Common (misinterpreted)' },
-    { id: '5', name: t('scoreRareMisinterpret') || 'Rare (misinterpreted)' }
-  ];
-
   const renderScoreSymbol = (v: any) => {
     const isDefault = ['1', '2', '3', '4', '5'].includes(v.id);
     const getSymbolBg = (id: string) => {
@@ -237,14 +215,6 @@ export const BuilderScoringTab: React.FC<BuilderScoringTabProps> = React.memo(({
         </div>
       );
     }
-  };
-
-  const getUnitSymbol = (base_unit?: string, unit_prefix?: string) => {
-    const UNIT_PREFIX_MAP: Record<string, string> = { 'kilo': 'k', 'hecto': 'h', 'deca': 'da', 'deci': 'd', 'centi': 'c', 'milli': 'm', 'micro': 'µ', 'none': '' };
-    const BASE_UNIT_MAP: Record<string, string> = { 'metre': 'm', 'square metre': 'm²', 'cubic metre': 'm³', 'litre': 'l', 'degrees celcius': '°C', 'degrees planar': '°', 'none': '' };
-    const prefix = UNIT_PREFIX_MAP[unit_prefix || 'none'] || '';
-    const base = BASE_UNIT_MAP[base_unit || 'none'] || '';
-    return prefix + base;
   };
 
   const cycleScore = (entityId: string, stateId: string, currentVal: string, vals: any[]) => {
@@ -384,7 +354,7 @@ export const BuilderScoringTab: React.FC<BuilderScoringTabProps> = React.memo(({
                           (() => {
                             const score = e.scores[f.id] as { min: number, max: number } | undefined;
                             const hasScore = score !== undefined && score.min !== undefined && score.max !== undefined;
-                            const unitSym = getUnitSymbol(f.base_unit, f.unit_prefix);
+                            const unitSym = formatUnitSymbol(f.base_unit, f.unit_prefix);
                             const tooltip = hasScore ? `${score.min} - ${score.max}${unitSym ? ` ${unitSym}` : ''}` : undefined;
                             return (
                               <div className="flex items-center justify-center w-full h-full min-h-[32px]">
@@ -471,7 +441,7 @@ export const BuilderScoringTab: React.FC<BuilderScoringTabProps> = React.memo(({
         {currentEditingNumeric && (() => {
           const feature = displayDraft.features.find(x => x.id === currentEditingNumeric.featureId);
           const entity = displayDraft.entities.find(x => x.id === currentEditingNumeric.entityId);
-          const unitSym = feature ? getUnitSymbol(feature.base_unit, feature.unit_prefix) : '';
+          const unitSym = feature ? formatUnitSymbol(feature.base_unit, feature.unit_prefix) : '';
           return (
             <div className="p-6 flex flex-col gap-4">
               <div className="text-base mb-2">

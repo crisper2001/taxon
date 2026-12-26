@@ -1,10 +1,9 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { Modal } from './Modal';
-import { ImageViewer } from '../common';
-import type { KeyData, Media, FeatureNode } from '../../types';
-import { Icon } from '../common/Icon';
-import { Markdown } from '../common';
+import { ImageViewer, Markdown, Icon } from '../common';
+import type { KeyData, Media } from '../../types';
 import { useSwipe } from '../../hooks';
+import { findFeatureNode } from '../../utils/FeatureUtils';
 
 interface FeatureModalProps {
     isOpen: boolean;
@@ -38,17 +37,7 @@ export const FeatureModal: React.FC<FeatureModalProps> = ({ isOpen, onClose, fea
 
     const featureNode = useMemo(() => {
         if (!keyData || !activeFeatureId) return null;
-        const findNode = (nodes: FeatureNode[]): FeatureNode | null => {
-            for (const n of nodes) {
-                if (n.id === activeFeatureId) return n;
-                if (n.children && n.children.length > 0) {
-                    const found = findNode(n.children);
-                    if (found) return found;
-                }
-            }
-            return null;
-        };
-        return findNode(keyData.featureTree);
+        return findFeatureNode(keyData.featureTree, activeFeatureId);
     }, [keyData, activeFeatureId]);
 
     const tabIndex = mobileTab === 'image' ? 0 : 1;

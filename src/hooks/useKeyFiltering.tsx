@@ -28,13 +28,9 @@ export const useKeyFiltering = (keyData: KeyData | null, chosenFeatures: Map<str
 
       if (feature.isState) {
         const parent = getFeatureParentNode(featureId, keyData.featureTree);
-        if (parent) {
-          if (!choicesByParent.has(parent.id)) choicesByParent.set(parent.id, []);
-          choicesByParent.get(parent.id)!.push({ id: featureId, choice, stateNode: feature });
-        } else {
-          if (!choicesByParent.has(featureId)) choicesByParent.set(featureId, []);
-          choicesByParent.get(featureId)!.push({ id: featureId, choice, stateNode: feature });
-        }
+        const groupKey = parent ? parent.id : featureId;
+        if (!choicesByParent.has(groupKey)) choicesByParent.set(groupKey, []);
+        choicesByParent.get(groupKey)!.push({ id: featureId, choice, stateNode: feature });
       } else {
         if (!choicesByParent.has(featureId)) choicesByParent.set(featureId, []);
         choicesByParent.get(featureId)!.push({ id: featureId, choice, stateNode: feature });
@@ -92,16 +88,16 @@ export const useKeyFiltering = (keyData: KeyData | null, chosenFeatures: Map<str
 
       if (isMismatch) {
         // This entity has a direct mismatch. Mark it and move to the next entity.
-        directlyDiscarded.add(entityId as string);
+        directlyDiscarded.add(entityId);
       } else {
         // It matched safely. Keep track of any interpretive tolerances
-        if (hasMisinterpretation) misinterpretedMatchIds.add(entityId as string);
-        if (hasUncertainty) uncertainMatchIds.add(entityId as string);
+        if (hasMisinterpretation) misinterpretedMatchIds.add(entityId);
+        if (hasUncertainty) uncertainMatchIds.add(entityId);
       }
     }
 
     // 2. Direct matches are all entities that are NOT directly discarded.
-    const directMatches = new Set([...allEntityIds].filter(id => !directlyDiscarded.has(id as string)));
+    const directMatches = new Set([...allEntityIds].filter(id => !directlyDiscarded.has(id)));
 
     // 3. Calculate indirect matches (parents of remaining entities).
     const indirectMatches = new Set<string>();

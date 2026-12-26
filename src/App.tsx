@@ -1,22 +1,32 @@
 import React, { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import type { KeyData, ChosenFeature, ModalState, Media, RawChatMessage, DraftKeyData, FeatureNode, DraftFeature, DraftEntity, EntityNode } from './types';
 import { LucidKeyParser } from './services';
-import { FeaturesPanel, EntitiesPanel, ChosenFeaturesPanel } from './components';
-import { AIAssistant } from './components/';
-import { ResizablePanels } from './components';
-import { EntityModal, PreferencesModal, KeyInfoModal, FeatureModal, ImageLightboxModal, ConfirmModal, SelectImportModeModal } from './components';
+import { useKeyFiltering, useResizablePanel } from './hooks';
 import { translations } from './constants';
-import { useKeyFiltering } from './hooks';
-import { useResizablePanel } from './hooks';
 import { filterEntityTree } from './utils/treeUtils';
-import { Sidebar } from './components';
-import { Header } from './components';
-import { Icon } from './components';
-import { KeyBuilder } from './components';
-import { Toast } from './components';
+import { countUniqueFeatures, findFeatureNode } from './utils/FeatureUtils';
+import { saveJsonFile } from './utils/fileUtils';
+import {
+  FeaturesPanel,
+  EntitiesPanel,
+  ChosenFeaturesPanel,
+  AIAssistant,
+  ResizablePanels,
+  EntityModal,
+  PreferencesModal,
+  KeyInfoModal,
+  FeatureModal,
+  ImageLightboxModal,
+  ConfirmModal,
+  SelectImportModeModal,
+  Sidebar,
+  Header,
+  Icon,
+  KeyBuilder,
+  Toast
+} from './components';
 import { AppProvider } from './context/AppContext';
 import type { Language, Theme } from './types';
-import packageJson from '../package.json';
 
 const App: React.FC = () => {
   // --- STATE MANAGEMENT ---
@@ -86,17 +96,7 @@ const App: React.FC = () => {
 
   const chosenFeatureCount = useMemo(() => {
     if (!keyData) return 0;
-    const uniqueFeatures = new Set<string>();
-    for (const id of chosenFeatures.keys()) {
-      const feature = keyData.allFeatures.get(id);
-      if (!feature) continue;
-      if (feature.isState && feature.parentName) {
-        uniqueFeatures.add(feature.parentName);
-      } else {
-        uniqueFeatures.add(feature.id);
-      }
-    }
-    return uniqueFeatures.size;
+    return countUniqueFeatures(chosenFeatures, keyData.allFeatures);
   }, [chosenFeatures, keyData]);
 
   // --- EFFECTS ---
@@ -393,39 +393,7 @@ const App: React.FC = () => {
     };
 
     const fileName = `${(keyToConvert.keyTitle || 'key').replace(/[^a-z0-9]/gi, '_').toLowerCase()}.json`;
-    const jsonString = JSON.stringify(draft, null, 2);
-
-    let saved = false;
-    if ('showSaveFilePicker' in window) {
-      try {
-        const handle = await (window as any).showSaveFilePicker({
-          suggestedName: fileName,
-          types: [{ description: 'JSON File', accept: { 'application/json': ['.json'] } }],
-        });
-        const writable = await handle.createWritable();
-        await writable.write(jsonString);
-        await writable.close();
-        saved = true;
-        return true;
-      } catch (err: any) {
-        if (err.name === 'AbortError') return false; // User cancelled the save dialog
-        console.error('File picker failed, falling back:', err);
-      }
-    }
-
-    if (!saved) {
-      const blob = new Blob([jsonString], { type: 'application/json' });
-      const url = URL.createObjectURL(blob);
-      const downloadAnchorNode = document.createElement('a');
-      downloadAnchorNode.href = url;
-      downloadAnchorNode.download = fileName;
-      document.body.appendChild(downloadAnchorNode);
-      downloadAnchorNode.click();
-      downloadAnchorNode.remove();
-      setTimeout(() => URL.revokeObjectURL(url), 1000);
-      return true;
-    }
-    return false;
+    return saveJsonFile(fileName, draft);
   }, []);
 
   const exportLoadedKeyToNative = useCallback(async () => {
@@ -559,7 +527,7 @@ const App: React.FC = () => {
     const name = file.name.toLowerCase();
     if (isHome) {
       if (name.endsWith('.json')) {
-        setModalState({ type: 'selectImportMode' as any, pendingFile: file });
+        setModalState({ type: 'selectImportMode', pendingFile: file });
       } else if (name.endsWith('.zip') || name.endsWith('.lk4') || name.endsWith('.lk5')) {
         processZipFile(file, 'identify');
       } else {
@@ -587,17 +555,7 @@ const App: React.FC = () => {
           if (parentId && keyData) {
             const parentFeature = keyData.allFeatures.get(parentId);
             if (parentFeature?.matchType === 'SINGLE') {
-              const findNode = (nodes: FeatureNode[], fid: string): FeatureNode | null => {
-                for (const n of nodes) {
-                  if (n.id === fid) return n;
-                  if (n.children) {
-                    const found = findNode(n.children, fid);
-                    if (found) return found;
-                  }
-                }
-                return null;
-              };
-              const pNode = findNode(keyData.featureTree, parentId);
+              const pNode = findFeatureNode(keyData.featureTree, parentId);
               if (pNode && pNode.children) {
                 for (const child of pNode.children) {
                   if (child.id !== id) {
@@ -658,7 +616,7 @@ const App: React.FC = () => {
   };
 
   const handleModalClose = useCallback(() => {
-    if ((modalState.type === 'lightbox' || (modalState.type as any) === 'confirmClearData') && underlyingModalState) {
+    if ((modalState.type === 'lightbox' || modalState.type === 'confirmClearData') && underlyingModalState) {
       setModalState(underlyingModalState);
       setUnderlyingModalState(null);
     } else {
@@ -778,15 +736,15 @@ const App: React.FC = () => {
         <EntityModal
           isOpen={modalState.type === 'entity' || underlyingModalState?.type === 'entity'}
           onClose={handleModalClose}
-          entityId={(activeOrUnderlying as any).entityId}
+          entityId={activeOrUnderlying.type === 'entity' ? activeOrUnderlying.entityId : ''}
           keyData={keyData}
           t={t}
           onImageClick={handleOpenLightbox}
         />
-        <PreferencesModal isOpen={modalState.type === 'preferences' || underlyingModalState?.type === 'preferences'} onClose={() => setModalState({ type: 'none' })} currentPrefs={{ lang, theme, geminiApiKey, showToasts, enableAi, enableAnimations, allowMisinterpretations, allowUncertainties }} onPreferenceChange={handlePreferenceChange} t={t} availableLanguages={Object.keys(translations) as Language[]} onClearData={() => { setUnderlyingModalState(modalState); setModalState({ type: 'confirmClearData' as any }); }} />
+        <PreferencesModal isOpen={modalState.type === 'preferences' || underlyingModalState?.type === 'preferences'} onClose={() => setModalState({ type: 'none' })} currentPrefs={{ lang, theme, geminiApiKey, showToasts, enableAi, enableAnimations, allowMisinterpretations, allowUncertainties }} onPreferenceChange={handlePreferenceChange} t={t} availableLanguages={Object.keys(translations) as Language[]} onClearData={() => { setUnderlyingModalState(modalState); setModalState({ type: 'confirmClearData' }); }} />
         <KeyInfoModal isOpen={modalState.type === 'keyInfo' || underlyingModalState?.type === 'keyInfo'} onClose={() => setModalState({ type: 'none' })} keyData={keyData} t={t} />
-        <FeatureModal isOpen={modalState.type === 'feature' || underlyingModalState?.type === 'feature'} onClose={handleModalClose} featureId={(activeOrUnderlying as any).featureId} keyData={keyData} t={t} onImageClick={handleOpenLightbox} />
-        <ImageLightboxModal isOpen={modalState.type === 'lightbox'} onClose={handleModalClose} media={(modalState as any).media} startIndex={(modalState as any).startIndex ?? 0} />
+        <FeatureModal isOpen={modalState.type === 'feature' || underlyingModalState?.type === 'feature'} onClose={handleModalClose} featureId={activeOrUnderlying.type === 'feature' ? activeOrUnderlying.featureId : ''} keyData={keyData} t={t} onImageClick={handleOpenLightbox} />
+        <ImageLightboxModal isOpen={modalState.type === 'lightbox'} onClose={handleModalClose} media={modalState.type === 'lightbox' ? modalState.media : null} startIndex={modalState.type === 'lightbox' ? modalState.startIndex : 0} />
 
         <ConfirmModal
           isOpen={modalState.type === 'confirmClear' || underlyingModalState?.type === 'confirmClear'}
@@ -805,7 +763,7 @@ const App: React.FC = () => {
         />
 
         <ConfirmModal
-          isOpen={(modalState.type as any) === 'confirmClearData' || (underlyingModalState?.type as any) === 'confirmClearData'}
+          isOpen={modalState.type === 'confirmClearData' || underlyingModalState?.type === 'confirmClearData'}
           onClose={handleModalClose}
           onConfirm={() => { localStorage.clear(); window.location.replace(window.location.href); }}
           title={t('clearLocalData' as any)}
@@ -823,9 +781,9 @@ const App: React.FC = () => {
         <SelectImportModeModal
           isOpen={modalState.type === 'selectImportMode'}
           onClose={handleModalClose}
-          file={(modalState as any).pendingFile}
+          file={modalState.type === 'selectImportMode' ? modalState.pendingFile : undefined}
           onSelectMode={async (mode) => {
-            const file = (modalState as any).pendingFile;
+            const file = modalState.type === 'selectImportMode' ? modalState.pendingFile : undefined;
             if (file) {
               if (file.name.toLowerCase().endsWith('.json')) {
                 await processJsonFile(file, mode);

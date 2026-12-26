@@ -1,13 +1,12 @@
 import React, { useRef, useState, useEffect, useCallback } from 'react';
 import { Icon } from '../common/Icon';
 import type { DraftKeyData, DraftEntity } from '../../types';
-import { processImage } from '../../utils/imageUtils';
-import { useTreeDragAndDrop, useSearchAutoScroll } from '../../hooks';
+import { useAutoHideFooter, useTreeDragAndDrop, useSearchAutoScroll } from '../../hooks';
+import { generateId } from '../../utils/builderUtils';
+import { hasCycle } from '../../utils/treeUtils';
 import { BuilderEntityModal } from '../modals';
 import { BuilderListHeader } from './BuilderListHeader';
 import { BuilderListItem } from './BuilderListItem';
-
-const generateId = () => Math.random().toString(36).substr(2, 9);
 
 const MemoizedEntityItem = React.memo(({
   e, depth, hasChildren, isFirst, isLast, isSelected, isCollapsed, dragOverId, isDragged, anyDragged, isSearchDimmed, isSearchMatch,
@@ -15,15 +14,8 @@ const MemoizedEntityItem = React.memo(({
   moveEntity, reorderEntities, updateEntity, draggedItem, setDragOverId, setDraggedItem,
   dragStateRef, collapsedEntitiesRef, ghostRef
 }: any) => {
-  const checkEntityCycle = (draggedId: string, targetId: string) => {
-    let current: string | undefined = targetId;
-    const entities = dragStateRef.current.draftKey.entities;
-    while (current) {
-      if (current === draggedId) return true;
-      current = entities.find((x: any) => x.id === current)?.parentId;
-    }
-    return false;
-  };
+  const checkEntityCycle = (draggedId: string, targetId: string) =>
+    hasCycle(dragStateRef.current.draftKey.entities, draggedId, targetId);
 
   const isDragOverCenter = dragOverId === e.id;
   const isDragOverTop = dragOverId === `before-${e.id}`;
@@ -110,7 +102,6 @@ const MemoizedEntityItem = React.memo(({
               } else {
                 const rect = targetEntity.getBoundingClientRect();
                 const y = touch.clientY - rect.top;
-                const targetDraftEnt = dragStateRef.current.draftKey.entities.find((x: any) => x.id === targetId);
                 const targetHasChildren = dragStateRef.current.draftKey.entities.some((x: any) => x.parentId === targetId);
                 const isExpanded = !collapsedEntitiesRef.current.has(targetId) && targetHasChildren;
                 if (y < rect.height * 0.25) setDragOverId(`before-${targetId}`);
@@ -185,24 +176,11 @@ export const BuilderEntitiesTab: React.FC<BuilderEntitiesTabProps> = React.memo(
   const collapsedEntitiesRef = useRef(collapsedEntities);
   collapsedEntitiesRef.current = collapsedEntities;
 
-  const [isFooterVisible, setIsFooterVisible] = useState(false);
-  const hideTimeoutRef = useRef<NodeJS.Timeout | null>(null);
-
-  const showFooter = useCallback(() => {
-    if (hideTimeoutRef.current) clearTimeout(hideTimeoutRef.current);
-    setIsFooterVisible(true);
-  }, []);
-
-  const hideFooter = useCallback(() => {
-    hideTimeoutRef.current = setTimeout(() => {
-      setIsFooterVisible(false);
-    }, 300);
-  }, []);
+  const { isFooterVisible, showFooter, hideFooter } = useAutoHideFooter();
 
   useEffect(() => {
     return () => {
       if (touchTimeout.current) clearTimeout(touchTimeout.current);
-      if (hideTimeoutRef.current) clearTimeout(hideTimeoutRef.current);
     };
   }, []);
 
@@ -394,33 +372,6 @@ export const BuilderEntitiesTab: React.FC<BuilderEntitiesTabProps> = React.memo(
     });
   }, [updateDraftKey]);
 
-  const reorderEntityMedia = (entityId: string, from: number, to: number) => {
-    if (from === to) return;
-    updateDraftKey(prev => ({
-      ...prev,
-      entities: prev.entities.map(e => {
-        if (e.id === entityId && e.media) {
-          const newMedia = [...e.media];
-          const [moved] = newMedia.splice(from, 1);
-          newMedia.splice(to, 0, moved);
-          return { ...e, media: newMedia };
-        }
-        return e;
-      })
-    }));
-  };
-
-  const handleAddImages = async (fileList: FileList | File[] | null, id: string) => {
-    if (!fileList) return;
-    const files = Array.from(fileList).filter(f => f.type.startsWith('image/'));
-    if (files.length === 0) return;
-    const processed = await Promise.all(files.map(f => processImage(f)));
-    const newMedia = processed.map(p => ({ url: `data:${p.mimeType};base64,${p.base64}` }));
-
-    const entity = draftKey.entities.find(e => e.id === id);
-    updateEntity(id, { media: [...(entity?.media || []), ...newMedia] });
-  };
-
   const selectedEntity = draftKey.entities.find(e => e.id === selectedEntityId);
 
   const visibleEntities = React.useMemo(() => {
@@ -502,8 +453,6 @@ export const BuilderEntitiesTab: React.FC<BuilderEntitiesTabProps> = React.memo(
         setDragOverId={setDragOverId}
         draggedMedia={draggedMedia}
         setDraggedMedia={setDraggedMedia}
-        reorderEntityMedia={reorderEntityMedia}
-        handleAddImages={handleAddImages}
         setEditingMedia={setEditingMedia}
         ghostRef={ghostRef}
         lastTouchPos={lastTouchPos}

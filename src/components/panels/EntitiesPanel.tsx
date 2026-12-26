@@ -2,7 +2,8 @@ import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { Panel } from './Panel';
 import { Icon, type IconName } from '../common/Icon';
 import type { Media, EntityNode } from '../../types';
-import { useSearchAutoScroll } from '../../hooks';
+import { useAutoHideFooter, useSearchAutoScroll } from '../../hooks';
+import { findEntityNodePath, findMatchingEntityIds } from '../../utils/treeUtils';
 
 // --- EntitiesPanel ---
 interface EntitiesPanelProps {
@@ -26,36 +27,13 @@ export const EntitiesPanel: React.FC<EntitiesPanelProps> = React.memo(({ title, 
     return (localStorage.getItem('entitiesViewMode') as 'list' | 'grid') || 'grid';
   });
   const [isMobile, setIsMobile] = useState(() => typeof window !== 'undefined' ? window.innerWidth < 768 : false);
-  const [isFooterVisible, setIsFooterVisible] = useState(false);
+  const { isFooterVisible, showFooter, hideFooter } = useAutoHideFooter();
   const [matchingIds, setMatchingIds] = useState<Set<string> | null>(null);
-  const hideTimeoutRef = useRef<NodeJS.Timeout | null>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const [currentMatchIndex, setCurrentMatchIndex] = useState(0);
   const [matchCount, setMatchCount] = useState(0);
   const [currentFolderId, setCurrentFolderId] = useState<string | null>(null);
-
-  const showFooter = () => {
-    if (hideTimeoutRef.current) {
-      clearTimeout(hideTimeoutRef.current);
-    }
-    setIsFooterVisible(true);
-  };
-
-  const hideFooter = () => {
-    // Delay hiding to allow the cursor to move between the content and the footer
-    hideTimeoutRef.current = setTimeout(() => {
-      setIsFooterVisible(false);
-    }, 300);
-  };
-
-  useEffect(() => {
-    // Clean up the timeout when the component unmounts
-    return () => {
-      if (hideTimeoutRef.current) {
-        clearTimeout(hideTimeoutRef.current);
-      }
-    };
-  }, []);
+  const hadSearchRef = useRef(false);
 
   useEffect(() => {
     localStorage.setItem('entitiesViewMode', view);
@@ -72,37 +50,15 @@ export const EntitiesPanel: React.FC<EntitiesPanelProps> = React.memo(({ title, 
       setMatchingIds(null);
       // Only clear expansion if there was a search term before.
       // This prevents clearing on initial render or when entities change.
-      if (matchingIds !== null) {
+      if (hadSearchRef.current) {
         setExpandedNodes(prev => prev.size > 0 ? new Set() : prev);
+        hadSearchRef.current = false;
       }
       return;
     }
 
-    const newMatching = new Set<string>();
-    const newExpanded = new Set<string>();
-    const lowerCaseSearchTerm = searchTerm.toLowerCase();
-
-    const findMatches = (nodes: EntityNode[], parents: string[]): boolean => {
-      let subtreeHasMatch = false;
-      for (const node of nodes) {
-        const selfMatches = node.name.toLowerCase().includes(lowerCaseSearchTerm);
-        let childrenMatch = false;
-        if (node.isGroup) {
-          parents.push(node.id);
-          childrenMatch = findMatches(node.children, parents);
-          parents.pop();
-        }
-
-        if (selfMatches) newMatching.add(node.id);
-        if (selfMatches || childrenMatch) {
-          subtreeHasMatch = true;
-          parents.forEach(p => newExpanded.add(p));
-        }
-      }
-      return subtreeHasMatch;
-    };
-
-    findMatches(entityTree, []);
+    hadSearchRef.current = true;
+    const { matchingIds: newMatching, expandedIds: newExpanded } = findMatchingEntityIds(entityTree, searchTerm);
     setMatchingIds(prev => {
       if (prev && prev.size === newMatching.size && [...prev].every(id => newMatching.has(id))) return prev;
       return newMatching;
@@ -139,20 +95,7 @@ export const EntitiesPanel: React.FC<EntitiesPanelProps> = React.memo(({ title, 
 
   const folderPath = useMemo(() => {
     if (!currentFolderId) return [];
-    const path: EntityNode[] = [];
-    const findPath = (nodes: EntityNode[], target: string, currentPath: EntityNode[]): boolean => {
-      for (const node of nodes) {
-        const newPath = [...currentPath, node];
-        if (node.id === target) {
-          path.push(...newPath);
-          return true;
-        }
-        if (node.children && findPath(node.children, target, newPath)) return true;
-      }
-      return false;
-    };
-    findPath(entityTree, currentFolderId, []);
-    return path;
+    return findEntityNodePath(entityTree, currentFolderId) || [];
   }, [currentFolderId, entityTree]);
 
   useEffect(() => {
@@ -291,7 +234,7 @@ const EntityGroupNode: React.FC<RenderEntityNodeProps> = ({ node, mediaMap, onEn
 
   // Dim if it's an indirect match in the "Remaining" panel, or if it's an indirectly discarded group.
   const isFilterDimmed = !isSearching && (
-    (indirectMatches.has(node.id) && !directMatches.has(node.id)) || (node as any).isDimmed
+    (indirectMatches.has(node.id) && !directMatches.has(node.id)) || !!node.isDimmed
   );
 
   const isList = view === 'list';
@@ -376,7 +319,7 @@ const EntityLeafNode = React.memo<RenderEntityNodeProps>(({ node, mediaMap, onEn
   const isSearchDimmed = isSearching && !isSearchMatch;
 
   const isFilterDimmed = !isSearching && (
-    (indirectMatches.has(node.id) && !directMatches.has(node.id)) || (node as any).isDimmed
+    (indirectMatches.has(node.id) && !directMatches.has(node.id)) || !!node.isDimmed
   );
 
   const media = mediaMap.get(node.id);
@@ -441,8 +384,8 @@ const EntityLeafNode = React.memo<RenderEntityNodeProps>(({ node, mediaMap, onEn
   const isDirect = next.directMatches.has(next.node.id);
   if (wasDirect !== isDirect) return false;
 
-  const wasDimmed = (prev.node as any).isDimmed;
-  const isDimmed = (next.node as any).isDimmed;
+  const wasDimmed = !!prev.node.isDimmed;
+  const isDimmed = !!next.node.isDimmed;
   if (wasDimmed !== isDimmed) return false;
 
   const wasUncertain = prev.uncertainMatchIds?.has(prev.node.id);

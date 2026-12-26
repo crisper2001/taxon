@@ -18,9 +18,7 @@ interface SidebarProps {
 }
 
 export const Sidebar: React.FC<SidebarProps> = ({ isOpen, onClose, onExit, actions }) => {
-  const appContext = useAppContext();
-  const { t, triggerImport, openPreferences } = appContext;
-  const closeKey = (appContext as any).closeKey;
+  const { t, triggerImport, openPreferences, closeKey } = useAppContext();
 
   const handleExit = () => {
     if (onExit) onExit();

@@ -1,20 +1,10 @@
 import React, { MutableRefObject, useState, useEffect, useRef } from 'react';
-import { Icon } from '../common/Icon';
+import { Icon, MarkdownInput, CustomSelect } from '../common';
 import { Modal } from './Modal';
-import { MarkdownInput } from '../common';
-import { CustomSelect } from '../common';
 import type { DraftFeature, DraftState } from '../../types';
 import { processImage } from '../../utils/imageUtils';
+import { generateId, reorderArray } from '../../utils/builderUtils';
 import { ConfirmModal } from './ConfirmModal';
-
-const reorderArray = <T,>(arr: T[], from: number, to: number): T[] => {
-  const newArr = [...arr];
-  const [moved] = newArr.splice(from, 1);
-  newArr.splice(to, 0, moved);
-  return newArr;
-};
-
-const generateId = () => Math.random().toString(36).substr(2, 9);
 
 interface BuilderFeatureModalProps {
   isOpen: boolean;
@@ -33,16 +23,10 @@ interface BuilderFeatureModalProps {
   toggleFeatureCollapse: (id: string) => void;
   duplicateState: (featureId: string, stateId: string) => void;
   updateState: (featureId: string, stateId: string, updates: any) => void;
-  addStateValue: (featureId: string, stateId: string) => void;
-  updateStateValue: (featureId: string, stateId: string, valueId: string, updates: any) => void;
-  deleteStateValue: (featureId: string, stateId: string, valueId: string) => void;
   dragOverId: string | null;
   setDragOverId: (id: string | null) => void;
   draggedMedia: any;
   setDraggedMedia: (media: any) => void;
-  reorderFeatureMedia: (featureId: string, from: number, to: number) => void;
-  reorderStateMedia: (featureId: string, stateId: string, from: number, to: number) => void;
-  handleAddImages: (files: FileList | File[] | null, targetType: 'feature' | 'state', id: string, parentId?: string) => void;
   setEditingMedia: (media: any) => void;
   ghostRef: React.RefObject<HTMLDivElement>;
   lastTouchPos: MutableRefObject<{ x: number, y: number }>;
@@ -56,9 +40,9 @@ interface BuilderFeatureModalProps {
 export const BuilderFeatureModal: React.FC<BuilderFeatureModalProps> = ({
   isOpen, onClose, selectedFeature, selectedState, selectedStateParent, setSelectedFeatureId, t,
   updateFeature, duplicateFeature, setDeleteTarget, requestTypeChange, addState,
-  collapsedFeatures, toggleFeatureCollapse, duplicateState, updateState, addStateValue,
-  updateStateValue, deleteStateValue, dragOverId, setDragOverId, draggedMedia,
-  setDraggedMedia, reorderFeatureMedia, reorderStateMedia, handleAddImages, setEditingMedia,
+  collapsedFeatures, toggleFeatureCollapse, duplicateState, updateState,
+  dragOverId, setDragOverId, draggedMedia,
+  setDraggedMedia, setEditingMedia,
   ghostRef, lastTouchPos, touchTimeout, draggedValue, setDraggedValue, getDefaultStateValues, updateDraftKey
 }) => {
   const [cachedMode, setCachedMode] = useState<'feature' | 'state'>('feature');
@@ -107,9 +91,9 @@ export const BuilderFeatureModal: React.FC<BuilderFeatureModalProps> = ({
         setLocalStateParent(selectedStateParent);
         setLocalFeature(undefined);
         setLocalStateName(selectedState.name || '');
-        setLocalStateDescription((selectedState as any).description || '');
+        setLocalStateDescription(selectedState.description || '');
         setLocalStateMedia(selectedState.media ? [...selectedState.media] : []);
-        setLocalStateValues((selectedState as any).values ? JSON.parse(JSON.stringify((selectedState as any).values)) : getDefaultStateValues(t));
+        setLocalStateValues(selectedState.values ? selectedState.values.map(v => ({ ...v })) : getDefaultStateValues(t));
       } else if (selectedFeature) {
         setCachedMode('feature');
         setLocalFeature(selectedFeature);
@@ -165,9 +149,9 @@ export const BuilderFeatureModal: React.FC<BuilderFeatureModalProps> = ({
 
   const hasStateChanges = (selectedState && selectedStateParent) ? (
     localStateName !== (selectedState.name || '') ||
-    localStateDescription !== ((selectedState as any).description || '') ||
+    localStateDescription !== (selectedState.description || '') ||
     JSON.stringify(localStateMedia) !== JSON.stringify(selectedState.media || []) ||
-    JSON.stringify(localStateValues) !== JSON.stringify((selectedState as any).values || getDefaultStateValues(t))
+    JSON.stringify(localStateValues) !== JSON.stringify(selectedState.values || getDefaultStateValues(t))
   ) : false;
 
   const hasChanges = cachedMode === 'feature' ? hasFeatureChanges : hasStateChanges;
@@ -185,7 +169,7 @@ export const BuilderFeatureModal: React.FC<BuilderFeatureModalProps> = ({
       });
     } else if (cachedMode === 'state' && selectedState && selectedStateParent) {
       // Find deleted custom state values to clean up from entities
-      const originalValues = (selectedState as any).values || getDefaultStateValues(t);
+      const originalValues = selectedState.values || getDefaultStateValues(t);
       const deletedValueIds = originalValues
         .map((v: any) => v.id)
         .filter((id: string) => !localStateValues.some(v => v.id === id));

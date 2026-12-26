@@ -4,7 +4,9 @@ import type { KeyData, ChosenFeature, FeatureNode } from '../../types';
 import { RenderFeatureNode } from './FeatureNodeRenderer';
 import { useAppContext } from '../../context/AppContext';
 import { Icon } from '../common/Icon';
-import { useSearchAutoScroll } from '../../hooks';
+import { useAutoHideFooter, useSearchAutoScroll } from '../../hooks';
+import { countUniqueFeatures } from '../../utils/FeatureUtils';
+import { findMatchingFeatureIds } from '../../utils/treeUtils';
 
 // --- ChosenFeaturesPanel ---
 interface ChosenFeaturesPanelProps {
@@ -23,8 +25,8 @@ export const ChosenFeaturesPanel: React.FC<ChosenFeaturesPanelProps> = React.mem
   const [currentMatchIndex, setCurrentMatchIndex] = useState(0);
   const [matchCount, setMatchCount] = useState(0);
   const { resetKey } = useAppContext();
-  const [isFooterVisible, setIsFooterVisible] = useState(false);
-  const hideTimeoutRef = useRef<NodeJS.Timeout | null>(null);
+  const { isFooterVisible, showFooter, hideFooter } = useAutoHideFooter();
+  const hadSearchRef = useRef(false);
 
   const handleToggleNode = (id: string) => {
     setExpandedNodes(prev => {
@@ -34,27 +36,6 @@ export const ChosenFeaturesPanel: React.FC<ChosenFeaturesPanelProps> = React.mem
       return newSet;
     });
   };
-
-  const showFooter = () => {
-    if (hideTimeoutRef.current) {
-      clearTimeout(hideTimeoutRef.current);
-    }
-    setIsFooterVisible(true);
-  };
-
-  const hideFooter = () => {
-    hideTimeoutRef.current = setTimeout(() => {
-      setIsFooterVisible(false);
-    }, 300);
-  };
-
-  useEffect(() => {
-    return () => {
-      if (hideTimeoutRef.current) {
-        clearTimeout(hideTimeoutRef.current);
-      }
-    };
-  }, []);
 
   // 1. Create a new tree containing only chosen features and their ancestors
   const chosenTree = useMemo(() => {
@@ -76,41 +57,15 @@ export const ChosenFeaturesPanel: React.FC<ChosenFeaturesPanelProps> = React.mem
   useEffect(() => {
     if (!searchTerm) {
       setMatchingIds(null);
-      if (matchingIds !== null) {
+      if (hadSearchRef.current) {
         setExpandedNodes(prev => prev.size > 0 ? new Set() : prev);
+        hadSearchRef.current = false;
       }
       return;
     }
 
-    const newMatching = new Set<string>();
-    const newExpanded = new Set<string>();
-    const lowerCaseSearchTerm = searchTerm.toLowerCase();
-
-    const findMatches = (nodes: FeatureNode[], parents: string[]): boolean => {
-      let subtreeHasMatch = false;
-      for (const node of nodes) {
-        const selfMatches = node.name.toLowerCase().includes(lowerCaseSearchTerm);
-        let childrenMatch = false;
-        if (node.isState || node.type === 'numeric') {
-          if (selfMatches) subtreeHasMatch = true;
-        } else {
-          parents.push(node.id);
-          childrenMatch = findMatches(node.children, parents);
-          parents.pop();
-        }
-
-        if (selfMatches) {
-          newMatching.add(node.id);
-        }
-        if (selfMatches || childrenMatch) {
-          subtreeHasMatch = true;
-          parents.forEach(p => newExpanded.add(p));
-        }
-      }
-      return subtreeHasMatch;
-    };
-
-    findMatches(chosenTree, []);
+    hadSearchRef.current = true;
+    const { matchingIds: newMatching, expandedIds: newExpanded } = findMatchingFeatureIds(chosenTree, searchTerm);
     setMatchingIds(newMatching);
     setExpandedNodes(newExpanded);
   }, [searchTerm, chosenTree]);
@@ -123,19 +78,7 @@ export const ChosenFeaturesPanel: React.FC<ChosenFeaturesPanelProps> = React.mem
   useSearchAutoScroll(containerRef, searchTerm, matchingIds, currentMatchIndex, setCurrentMatchIndex, setMatchCount);
 
   // 2. Calculate the count of unique features (not states)
-  const featureCount = useMemo(() => {
-    const uniqueFeatures = new Set<string>();
-    for (const id of chosenFeatures.keys()) {
-      const feature = keyData.allFeatures.get(id);
-      if (!feature) continue;
-      if (feature.isState && feature.parentName) {
-        uniqueFeatures.add(feature.parentName);
-      } else {
-        uniqueFeatures.add(feature.id);
-      }
-    }
-    return uniqueFeatures.size;
-  }, [chosenFeatures, keyData.allFeatures]);
+  const featureCount = useMemo(() => countUniqueFeatures(chosenFeatures, keyData.allFeatures), [chosenFeatures, keyData.allFeatures]);
 
   const clearButton = chosenFeatures.size > 0 ? (
     <div

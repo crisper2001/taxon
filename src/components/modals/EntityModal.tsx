@@ -1,11 +1,19 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { Modal } from './Modal';
-import { Icon } from '../common/Icon';
-import { ImageViewer } from '../common';
-import type { KeyData, Media, ScoreType, Characteristic, EntityNode } from '../../types';
+import { Icon, ImageViewer, Markdown } from '../common';
+import type { KeyData, Media, ScoreType, Characteristic } from '../../types';
 import { translations } from '../../constants';
-import { Markdown } from '../common';
 import { useSwipe } from '../../hooks';
+import { findEntityNodePath } from '../../utils/treeUtils';
+
+const SCORE_VALUE_MAP: Record<ScoreType, keyof typeof translations['en']> = {
+  '0': 'scoreUncertain',
+  '1': 'scoreCommon',
+  '2': 'scoreRare',
+  '3': 'scoreUncertain',
+  '4': 'scoreCommonMisinterpret',
+  '5': 'scoreRareMisinterpret'
+};
 
 interface GroupNode {
   name: string;
@@ -118,21 +126,10 @@ export const EntityModal: React.FC<EntityModalProps> = ({ isOpen, onClose, entit
   const media = keyData?.entityMedia.get(activeEntityId) || [];
   const profile = keyData?.entityProfiles.get(activeEntityId);
 
-  const findEntityPath = (nodes: EntityNode[], targetId: string, path: EntityNode[] = []): EntityNode[] | null => {
-    for (const node of nodes) {
-      const currentPath = [...path, node];
-      if (node.id === targetId) {
-        return currentPath;
-      }
-      if (node.children && node.children.length > 0) {
-        const foundPath = findEntityPath(node.children, targetId, currentPath);
-        if (foundPath) return foundPath;
-      }
-    }
-    return null;
-  };
-
-  const entityHierarchy = useMemo(() => (keyData && activeEntityId ? findEntityPath(keyData.entityTree, activeEntityId) : []) || [], [keyData, activeEntityId]);
+  const entityHierarchy = useMemo(
+    () => (keyData && activeEntityId ? findEntityNodePath(keyData.entityTree, activeEntityId) : []) || [],
+    [keyData, activeEntityId]
+  );
 
   const featureTree = useMemo(() => {
     const root: GroupNode = { name: '', path: '', subgroups: {}, chars: [] };
@@ -155,8 +152,6 @@ export const EntityModal: React.FC<EntityModalProps> = ({ isOpen, onClose, entit
   }, [profile?.characteristics]);
 
   if (!entity) return <Modal isOpen={isOpen} onClose={onClose} title={t('loading')}><div /></Modal>;
-
-  const SCORE_VALUE_MAP: Record<ScoreType, keyof typeof translations['en']> = { '0': 'scoreUncertain', '1': 'scoreCommon', '2': 'scoreRare', '3': 'scoreUncertain', '4': 'scoreCommonMisinterpret', '5': 'scoreRareMisinterpret' };
 
   const getBadge = (char: { type: string, score?: ScoreType, scoreName?: string, scoreColor?: string, scoreIcon?: string }) => {
     let badgeClass = 'bg-gray-400 text-white';
@@ -189,7 +184,7 @@ export const EntityModal: React.FC<EntityModalProps> = ({ isOpen, onClose, entit
     return <span className={`char-badge text-[11px] px-2.5 py-1 rounded-full font-bold shrink-0 whitespace-nowrap shadow-sm uppercase tracking-wider ${badgeClass}`} style={style}>{badgeText}</span>;
   }
 
-  const getIconForChar = (char: any): React.ReactElement => {
+  const getIconForChar = (char: Characteristic): React.ReactElement => {
     if (char.type === 'numeric') {
       return (
         <div className="w-6 h-6 rounded-md flex items-center justify-center shrink-0 bg-gray-500/10 text-gray-500">
