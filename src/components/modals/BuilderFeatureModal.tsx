@@ -70,6 +70,7 @@ export const BuilderFeatureModal: React.FC<BuilderFeatureModalProps> = ({
 
   const prevIdRef = useRef<string | null>(null);
   const prevIsOpenRef = useRef<boolean>(false);
+  const scrollContainerRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (!isOpen && touchTimeout.current) {
@@ -85,6 +86,9 @@ export const BuilderFeatureModal: React.FC<BuilderFeatureModalProps> = ({
     if (isOpen && (idChanged || opened)) {
       prevIdRef.current = currentId;
       setShowConfirmClose(false);
+      if (scrollContainerRef.current) {
+        scrollContainerRef.current.scrollTop = 0;
+      }
       if (selectedState) {
         setCachedMode('state');
         setLocalState(selectedState);
@@ -291,7 +295,7 @@ export const BuilderFeatureModal: React.FC<BuilderFeatureModalProps> = ({
   return (
     <Modal isOpen={isOpen} onClose={handleClose} title={modalTitle} size="lg">
       <div className="flex flex-col h-[75vh] md:h-[80vh] bg-bg/80 backdrop-blur-sm rounded-b-3xl overflow-hidden relative">
-        <div className="grow overflow-y-auto p-5 md:p-8 flex flex-col gap-6">
+        <div ref={scrollContainerRef} className="grow overflow-y-auto p-5 md:p-8 flex flex-col gap-6">
           {cachedMode === 'feature' && localFeature ? (
             <div className="flex flex-col gap-6 min-w-0 animate-fade-in" style={{ willChange: 'auto' }}>
               <div className="flex flex-col gap-4 bg-panel-bg/50 backdrop-blur-sm p-4 rounded-2xl border border-white/20 dark:border-white/10 shadow-inner shrink-0 relative z-10 min-w-0">
@@ -481,7 +485,6 @@ export const BuilderFeatureModal: React.FC<BuilderFeatureModalProps> = ({
                           return;
                         }
                         e.stopPropagation();
-                        if (e.cancelable) e.preventDefault();
                         lastTouchPos.current = { x: touch.clientX, y: touch.clientY };
                         if (ghostRef.current) {
                           ghostRef.current.style.left = `${touch.clientX}px`;
@@ -685,7 +688,6 @@ export const BuilderFeatureModal: React.FC<BuilderFeatureModalProps> = ({
                           return;
                         }
                         e.stopPropagation();
-                        if (e.cancelable) e.preventDefault();
                         lastTouchPos.current = { x: touch.clientX, y: touch.clientY };
                         if (ghostRef.current) {
                           ghostRef.current.style.left = `${touch.clientX}px`;
@@ -825,7 +827,6 @@ export const BuilderFeatureModal: React.FC<BuilderFeatureModalProps> = ({
                             return;
                           }
                           e.stopPropagation();
-                          if (e.cancelable) e.preventDefault();
                           lastTouchPos.current = { x: touch.clientX, y: touch.clientY };
                           if (ghostRef.current) {
                             ghostRef.current.style.left = `${touch.clientX}px`;
@@ -913,37 +914,39 @@ export const BuilderFeatureModal: React.FC<BuilderFeatureModalProps> = ({
         </div>
 
         {/* Fixed Footer Bar */}
-        <div className="p-5 border-t border-white/10 shrink-0 bg-panel-bg/95 flex flex-col sm:flex-row items-center justify-between gap-4">
-          <div className="flex items-center gap-3 w-full sm:w-auto justify-start">
+        <div className="p-5 border-t border-white/10 shrink-0 bg-panel-bg/95 flex flex-row items-center justify-between gap-3 sm:gap-4">
+          <div className="flex items-center gap-3 justify-start">
             {cachedMode === 'feature' && localFeature && (
               <>
-                <button onClick={() => { duplicateFeature(localFeature.id); onClose(); }} className="px-4 py-2 text-gray-500 hover:text-accent bg-panel-bg/50 hover:bg-hover-bg rounded-xl border border-border shadow-sm transition-all duration-300 font-bold flex items-center gap-2 cursor-pointer hover:shadow-md">
-                  <Icon name="Copy" size={16} /> {t('kbDuplicate')}
+                <button onClick={() => duplicateFeature(localFeature.id)} title={t('kbDuplicate')} aria-label={t('kbDuplicate')} className="p-2.5 sm:px-4 sm:py-2 text-gray-500 hover:text-accent bg-panel-bg/50 hover:bg-hover-bg rounded-xl border border-border shadow-sm transition-all duration-300 font-bold flex items-center gap-2 cursor-pointer hover:shadow-md">
+                  <Icon name="Copy" size={16} /> <span className="hidden sm:inline">{t('kbDuplicate')}</span>
                 </button>
-                <button onClick={() => { setDeleteTarget({ type: 'feature', id: localFeature.id }); onClose(); }} className="px-4 py-2 bg-red-500/95 backdrop-blur-md border border-white/20 text-white rounded-xl hover:bg-red-600 transition-all duration-300 shadow-md hover:shadow-lg font-bold flex items-center gap-2 cursor-pointer">
-                  <Icon name="Trash2" size={16} /> {t('kbDelete')}
+                <button onClick={() => setDeleteTarget({ type: 'feature', id: localFeature.id })} title={t('kbDelete')} aria-label={t('kbDelete')} className="p-2.5 sm:px-4 sm:py-2 bg-red-500/95 backdrop-blur-md border border-white/20 text-white rounded-xl hover:bg-red-600 transition-all duration-300 shadow-md hover:shadow-lg font-bold flex items-center gap-2 cursor-pointer">
+                  <Icon name="Trash2" size={16} /> <span className="hidden sm:inline">{t('kbDelete')}</span>
                 </button>
               </>
             )}
             {cachedMode === 'state' && localState && localStateParent && (
               <>
-                <button onClick={() => { duplicateState(localStateParent.id, localState.id); onClose(); }} className="px-4 py-2 text-gray-500 hover:text-accent bg-panel-bg/50 hover:bg-hover-bg rounded-xl border border-border shadow-sm transition-all duration-300 font-bold flex items-center gap-2 cursor-pointer hover:shadow-md">
-                  <Icon name="Copy" size={16} /> {t('kbDuplicate')}
+                <button onClick={() => duplicateState(localStateParent.id, localState.id)} title={t('kbDuplicate')} aria-label={t('kbDuplicate')} className="p-2.5 sm:px-4 sm:py-2 text-gray-500 hover:text-accent bg-panel-bg/50 hover:bg-hover-bg rounded-xl border border-border shadow-sm transition-all duration-300 font-bold flex items-center gap-2 cursor-pointer hover:shadow-md">
+                  <Icon name="Copy" size={16} /> <span className="hidden sm:inline">{t('kbDuplicate')}</span>
                 </button>
-                <button onClick={() => { setDeleteTarget({ type: 'state', id: localState.id, parentId: localStateParent.id }); onClose(); }} className="px-4 py-2 bg-red-500/95 backdrop-blur-md border border-white/20 text-white rounded-xl hover:bg-red-600 transition-all duration-300 shadow-md hover:shadow-lg font-bold flex items-center gap-2 cursor-pointer">
-                  <Icon name="Trash2" size={16} /> {t('kbDelete')}
+                <button onClick={() => setDeleteTarget({ type: 'state', id: localState.id, parentId: localStateParent.id })} title={t('kbDelete')} aria-label={t('kbDelete')} className="p-2.5 sm:px-4 sm:py-2 bg-red-500/95 backdrop-blur-md border border-white/20 text-white rounded-xl hover:bg-red-600 transition-all duration-300 shadow-md hover:shadow-lg font-bold flex items-center gap-2 cursor-pointer">
+                  <Icon name="Trash2" size={16} /> <span className="hidden sm:inline">{t('kbDelete')}</span>
                 </button>
               </>
             )}
           </div>
-          <div className="w-full sm:w-auto flex justify-end">
+          <div className="flex justify-end">
             <button
               onClick={handleSave}
               disabled={!hasChanges || isNameEmpty}
-              className="w-full sm:w-auto justify-center px-5 py-2.5 rounded-xl font-bold text-white shadow-md hover:shadow-lg transition-all duration-300 cursor-pointer flex items-center gap-2 border border-white/20 bg-accent/95 backdrop-blur-md hover:bg-accent-hover disabled:opacity-50 disabled:cursor-not-allowed"
+              title={t('save')}
+              aria-label={t('save')}
+              className="justify-center p-2.5 sm:px-5 sm:py-2.5 rounded-xl font-bold text-white shadow-md hover:shadow-lg transition-all duration-300 cursor-pointer flex items-center gap-2 border border-white/20 bg-accent/95 backdrop-blur-md hover:bg-accent-hover disabled:opacity-50 disabled:cursor-not-allowed"
             >
               <Icon name="Save" size={16} />
-              {t('save')}
+              <span className="hidden sm:inline">{t('save')}</span>
             </button>
           </div>
         </div>

@@ -245,7 +245,6 @@ export const BuilderEntityModal: React.FC<BuilderEntityModalProps> = ({
                           return;
                         }
                         e.stopPropagation();
-                        if (e.cancelable) e.preventDefault();
                         lastTouchPos.current = { x: touch.clientX, y: touch.clientY };
                         if (ghostRef.current) {
                           ghostRef.current.style.left = `${touch.clientX}px`;
@@ -310,27 +309,29 @@ export const BuilderEntityModal: React.FC<BuilderEntityModalProps> = ({
         </div>
 
         {/* Fixed Footer Bar */}
-        <div className="p-5 border-t border-white/10 shrink-0 bg-panel-bg/95 flex flex-col sm:flex-row items-center justify-between gap-4">
-          <div className="flex items-center gap-3 w-full sm:w-auto justify-start">
+        <div className="p-5 border-t border-white/10 shrink-0 bg-panel-bg/95 flex flex-row items-center justify-between gap-3 sm:gap-4">
+          <div className="flex items-center gap-3 justify-start">
             {localEntity && (
               <>
-                <button onClick={() => { duplicateEntity(localEntity.id); onClose(); }} className="px-4 py-2 text-gray-500 hover:text-accent bg-panel-bg/50 hover:bg-hover-bg rounded-xl border border-border shadow-sm transition-all duration-300 font-bold flex items-center gap-2 cursor-pointer hover:shadow-md">
-                  <Icon name="Copy" size={16} /> {t('kbDuplicate')}
+                <button onClick={() => duplicateEntity(localEntity.id)} title={t('kbDuplicate')} aria-label={t('kbDuplicate')} className="p-2.5 sm:px-4 sm:py-2 text-gray-500 hover:text-accent bg-panel-bg/50 hover:bg-hover-bg rounded-xl border border-border shadow-sm transition-all duration-300 font-bold flex items-center gap-2 cursor-pointer hover:shadow-md">
+                  <Icon name="Copy" size={16} /> <span className="hidden sm:inline">{t('kbDuplicate')}</span>
                 </button>
-                <button onClick={() => { setDeleteTarget({ type: 'entity', id: localEntity.id }); onClose(); }} className="px-4 py-2 bg-red-500/95 backdrop-blur-md border border-white/20 text-white rounded-xl hover:bg-red-600 transition-all duration-300 shadow-md hover:shadow-lg font-bold flex items-center gap-2 cursor-pointer">
-                  <Icon name="Trash2" size={16} /> {t('kbDelete')}
+                <button onClick={() => setDeleteTarget({ type: 'entity', id: localEntity.id })} title={t('kbDelete')} aria-label={t('kbDelete')} className="p-2.5 sm:px-4 sm:py-2 bg-red-500/95 backdrop-blur-md border border-white/20 text-white rounded-xl hover:bg-red-600 transition-all duration-300 shadow-md hover:shadow-lg font-bold flex items-center gap-2 cursor-pointer">
+                  <Icon name="Trash2" size={16} /> <span className="hidden sm:inline">{t('kbDelete')}</span>
                 </button>
               </>
             )}
           </div>
-          <div className="w-full sm:w-auto flex justify-end">
+          <div className="flex justify-end">
             <button
               onClick={handleSave}
               disabled={!hasChanges || isNameEmpty}
-              className="w-full sm:w-auto justify-center px-5 py-2.5 rounded-xl font-bold text-white shadow-md hover:shadow-lg transition-all duration-300 cursor-pointer flex items-center gap-2 border border-white/20 bg-accent/95 backdrop-blur-md hover:bg-accent-hover disabled:opacity-50 disabled:cursor-not-allowed"
+              title={t('save')}
+              aria-label={t('save')}
+              className="justify-center p-2.5 sm:px-5 sm:py-2.5 rounded-xl font-bold text-white shadow-md hover:shadow-lg transition-all duration-300 cursor-pointer flex items-center gap-2 border border-white/20 bg-accent/95 backdrop-blur-md hover:bg-accent-hover disabled:opacity-50 disabled:cursor-not-allowed"
             >
               <Icon name="Save" size={16} />
-              {t('save')}
+              <span className="hidden sm:inline">{t('save')}</span>
             </button>
           </div>
         </div>

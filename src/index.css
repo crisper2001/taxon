@@ -438,6 +438,10 @@ body {
   contain-intrinsic-size: auto 52px;
 }
 
+.builder-list-item:hover {
+  content-visibility: visible;
+}
+
 /* --- Shared SVG Global Gradients --- */
 .text-accent:not([class*="bg-"]) svg[stroke="currentColor"],
 .text-accent:not([class*="bg-"]) svg *[stroke="currentColor"],

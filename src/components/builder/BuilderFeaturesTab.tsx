@@ -93,7 +93,6 @@ const MemoizedFeatureItem = React.memo(({
       onTouchMove={(e) => {
         if (anyDragged) {
           e.stopPropagation();
-          if (e.cancelable) e.preventDefault();
         }
         const touch = e.touches[0];
         if (!anyDragged) {
@@ -261,7 +260,6 @@ const MemoizedStateItem = React.memo(({
           return;
         }
         e.stopPropagation();
-        if (e.cancelable) e.preventDefault();
         lastTouchPos.current = { x: touch.clientX, y: touch.clientY };
         if (ghostRef.current) {
           ghostRef.current.style.left = `${touch.clientX}px`;
@@ -324,6 +322,7 @@ interface BuilderFeaturesTabProps {
   draftKey: DraftKeyData;
   updateDraftKey: (updater: (prev: DraftKeyData) => DraftKeyData) => void;
   t: (key: string) => string;
+  addToast: (message: string) => void;
   selectedFeatureId: string | null;
   setSelectedFeatureId: (id: string | null) => void;
   collapsedFeatures: Set<string>;
@@ -341,7 +340,7 @@ interface BuilderFeaturesTabProps {
 }
 
 export const BuilderFeaturesTab: React.FC<BuilderFeaturesTabProps> = React.memo(({
-  draftKey, updateDraftKey, t, selectedFeatureId, setSelectedFeatureId, collapsedFeatures, toggleFeatureCollapse,
+  draftKey, updateDraftKey, t, addToast, selectedFeatureId, setSelectedFeatureId, collapsedFeatures, toggleFeatureCollapse,
   setCollapsedFeatures,
   draggedItem, setDraggedItem, dragOverId, setDragOverId, draggedMedia, setDraggedMedia, setEditingMedia, setDeleteTarget, isSwiping
 }) => {
@@ -365,6 +364,15 @@ export const BuilderFeaturesTab: React.FC<BuilderFeaturesTabProps> = React.memo(
       if (touchTimeout.current) clearTimeout(touchTimeout.current);
     };
   }, []);
+
+  useEffect(() => {
+    if (!draggedItem && !draggedMedia && !draggedValue) return;
+    const preventScroll = (e: TouchEvent) => {
+      if (e.cancelable) e.preventDefault();
+    };
+    document.addEventListener('touchmove', preventScroll, { passive: false });
+    return () => document.removeEventListener('touchmove', preventScroll);
+  }, [draggedItem, draggedMedia, draggedValue]);
 
   useEffect(() => {
     if (!searchTerm) {
@@ -586,6 +594,7 @@ export const BuilderFeaturesTab: React.FC<BuilderFeaturesTabProps> = React.memo(
         entities: newEntities
       };
     });
+    addToast(t('kbFeatureDuplicated'));
   };
 
   const duplicateState = (featureId: string, stateId: string) => {
@@ -607,6 +616,7 @@ export const BuilderFeaturesTab: React.FC<BuilderFeaturesTabProps> = React.memo(
         return f;
       })
     }));
+    addToast(t('kbStateDuplicated'));
   };
 
   const addState = (featureId: string) => {

@@ -75,7 +75,6 @@ const MemoizedEntityItem = React.memo(({
       onTouchMove={(ev) => {
         if (anyDragged) {
           ev.stopPropagation();
-          if (ev.cancelable) ev.preventDefault();
         }
         const touch = ev.touches[0];
         if (!anyDragged) {
@@ -141,6 +140,7 @@ interface BuilderEntitiesTabProps {
   draftKey: DraftKeyData;
   updateDraftKey: (updater: (prev: DraftKeyData) => DraftKeyData) => void;
   t: (key: string) => string;
+  addToast: (message: string) => void;
   selectedEntityId: string | null;
   setSelectedEntityId: (id: string | null) => void;
   collapsedEntities: Set<string>;
@@ -158,7 +158,7 @@ interface BuilderEntitiesTabProps {
 }
 
 export const BuilderEntitiesTab: React.FC<BuilderEntitiesTabProps> = React.memo(({
-  draftKey, updateDraftKey, t, selectedEntityId, setSelectedEntityId, collapsedEntities, toggleEntityCollapse,
+  draftKey, updateDraftKey, t, addToast, selectedEntityId, setSelectedEntityId, collapsedEntities, toggleEntityCollapse,
   setCollapsedEntities,
   draggedItem, setDraggedItem, dragOverId, setDragOverId, draggedMedia, setDraggedMedia, setEditingMedia, setDeleteTarget, isSwiping
 }) => {
@@ -183,6 +183,15 @@ export const BuilderEntitiesTab: React.FC<BuilderEntitiesTabProps> = React.memo(
       if (touchTimeout.current) clearTimeout(touchTimeout.current);
     };
   }, []);
+
+  useEffect(() => {
+    if (!draggedItem && !draggedMedia) return;
+    const preventScroll = (e: TouchEvent) => {
+      if (e.cancelable) e.preventDefault();
+    };
+    document.addEventListener('touchmove', preventScroll, { passive: false });
+    return () => document.removeEventListener('touchmove', preventScroll);
+  }, [draggedItem, draggedMedia]);
 
   useEffect(() => {
     if (!searchTerm) {
@@ -328,6 +337,7 @@ export const BuilderEntitiesTab: React.FC<BuilderEntitiesTabProps> = React.memo(
         entities: [...prev.entities, newEntity]
       };
     });
+    addToast(t('kbEntityDuplicated'));
   };
 
   const moveEntity = useCallback((id: string, direction: 'up' | 'down') => {

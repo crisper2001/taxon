@@ -82,7 +82,7 @@ export const PreferencesModal: React.FC<PreferencesModalProps> = ({ isOpen, onCl
                 onTouchEnd={handleTouchEnd}
                 onTouchCancel={handleTouchCancel}
             >
-                <div className="h-[500px] max-h-[60dvh] overflow-hidden">
+                <div className="h-[520px] max-h-[60dvh] overflow-hidden">
                     <div 
                         className={`flex h-full ${isSwiping ? '' : 'transition-transform duration-300 ease-out'}`}
                         style={{

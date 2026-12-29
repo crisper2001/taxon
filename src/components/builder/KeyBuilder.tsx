@@ -456,6 +456,7 @@ export const KeyBuilder: React.FC<KeyBuilderProps> = ({ onExit, initialData, bui
   };
 
   const deleteFeature = (id: string) => {
+    const featureToDelete = draftKey.features.find(f => f.id === id);
     updateDraftKey(prev => {
       const newFeatures = prev.features.filter(f => f.id !== id).map(f => f.parentId === id ? { ...f, parentId: undefined } : f);
       return {
@@ -472,7 +473,10 @@ export const KeyBuilder: React.FC<KeyBuilderProps> = ({ onExit, initialData, bui
         })
       };
     });
-    if (selectedFeatureId === id) setSelectedFeatureId(null);
+    if (selectedFeatureId === id || featureToDelete?.states.some(s => s.id === selectedFeatureId)) {
+      setSelectedFeatureId(null);
+    }
+    addToast(t('kbFeatureDeleted' as any));
   };
 
   const deleteState = (featureId: string, stateId: string) => {
@@ -490,6 +494,8 @@ export const KeyBuilder: React.FC<KeyBuilderProps> = ({ onExit, initialData, bui
         return { ...e, scores: newScores };
       })
     }));
+    if (selectedFeatureId === stateId) setSelectedFeatureId(null);
+    addToast(t('kbStateDeleted' as any));
   };
 
   const deleteEntity = (id: string) => {
@@ -498,7 +504,12 @@ export const KeyBuilder: React.FC<KeyBuilderProps> = ({ onExit, initialData, bui
       entities: prev.entities.filter(e => e.id !== id).map(e => e.parentId === id ? { ...e, parentId: undefined } : e)
     }));
     if (selectedEntityId === id) setSelectedEntityId(null);
+    addToast(t('kbEntityDeleted' as any));
   };
+
+  const deleteFeatureStatesCount = deleteTarget?.type === 'feature'
+    ? (draftKey.features.find(f => f.id === deleteTarget.id)?.states?.length || 0)
+    : 0;
 
   const activeEditingMedia = editingMedia ? (
     editingMedia.mediaObj || (
@@ -648,6 +659,7 @@ export const KeyBuilder: React.FC<KeyBuilderProps> = ({ onExit, initialData, bui
                     <div className="w-1/2 h-full flex flex-col bg-panel-bg/90 backdrop-blur-xl border border-white/20 dark:border-white/10 rounded-3xl shadow-sm md:shadow-lg overflow-hidden min-w-0 min-h-0">
                       <BuilderFeaturesTab
                         draftKey={draftKey} updateDraftKey={updateDraftKey} t={t as any}
+                        addToast={addToast}
                         selectedFeatureId={selectedFeatureId} setSelectedFeatureId={setSelectedFeatureId}
                         collapsedFeatures={collapsedFeatures} toggleFeatureCollapse={toggleFeatureCollapse}
                         setCollapsedFeatures={setCollapsedFeatures}
@@ -661,6 +673,7 @@ export const KeyBuilder: React.FC<KeyBuilderProps> = ({ onExit, initialData, bui
                     <div className="w-1/2 h-full flex flex-col bg-panel-bg/90 backdrop-blur-xl border border-white/20 dark:border-white/10 rounded-3xl shadow-sm md:shadow-lg overflow-hidden min-w-0 min-h-0">
                       <BuilderEntitiesTab
                         draftKey={draftKey} updateDraftKey={updateDraftKey} t={t as any}
+                        addToast={addToast}
                         selectedEntityId={selectedEntityId} setSelectedEntityId={setSelectedEntityId}
                         collapsedEntities={collapsedEntities} toggleEntityCollapse={toggleEntityCollapse}
                         setCollapsedEntities={setCollapsedEntities}
@@ -680,6 +693,7 @@ export const KeyBuilder: React.FC<KeyBuilderProps> = ({ onExit, initialData, bui
                     <div className="w-full h-full flex flex-col overflow-hidden bg-panel-bg/90 backdrop-blur-xl border border-white/20 dark:border-white/10 rounded-3xl shadow-sm md:shadow-lg min-w-0 min-h-0">
                       <BuilderFeaturesTab
                         draftKey={draftKey} updateDraftKey={updateDraftKey} t={t as any}
+                        addToast={addToast}
                         selectedFeatureId={selectedFeatureId} setSelectedFeatureId={setSelectedFeatureId}
                         collapsedFeatures={collapsedFeatures} toggleFeatureCollapse={toggleFeatureCollapse}
                         setCollapsedFeatures={setCollapsedFeatures}
@@ -697,6 +711,7 @@ export const KeyBuilder: React.FC<KeyBuilderProps> = ({ onExit, initialData, bui
                     <div className="w-full h-full flex flex-col overflow-hidden bg-panel-bg/90 backdrop-blur-xl border border-white/20 dark:border-white/10 rounded-3xl shadow-sm md:shadow-lg min-w-0 min-h-0">
                       <BuilderEntitiesTab
                         draftKey={draftKey} updateDraftKey={updateDraftKey} t={t as any}
+                        addToast={addToast}
                         selectedEntityId={selectedEntityId} setSelectedEntityId={setSelectedEntityId}
                         collapsedEntities={collapsedEntities} toggleEntityCollapse={toggleEntityCollapse}
                         setCollapsedEntities={setCollapsedEntities}
@@ -755,7 +770,11 @@ export const KeyBuilder: React.FC<KeyBuilderProps> = ({ onExit, initialData, bui
         message={
           <div className="flex items-start gap-3 text-red-500 bg-red-500/10 p-4 rounded-xl border border-red-500/20">
             <Icon name="TriangleAlert" size={24} className="shrink-0 mt-0.5" />
-            <p className="text-sm font-medium leading-relaxed">{t('kbConfirmDelete' as any)}</p>
+            <p className="text-sm font-medium leading-relaxed">
+              {deleteFeatureStatesCount > 0
+                ? t('kbConfirmDeleteFeatureWithStates' as any).replace('{count}', String(deleteFeatureStatesCount))
+                : t('kbConfirmDelete' as any)}
+            </p>
           </div>
         }
         confirmText={t('kbDelete')}
