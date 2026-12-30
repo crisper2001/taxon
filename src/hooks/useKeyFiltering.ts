@@ -1,8 +1,25 @@
 import { useMemo } from 'react';
-import type { KeyData, ChosenFeature, StateScore, NumericScore, EntityNode } from '../types';
-import { getFeatureParentNode } from '../utils/FeatureUtils';
+import type { KeyData, ChosenFeature, StateScore, NumericScore, EntityNode, FeatureNode } from '../types';
 
 export const useKeyFiltering = (keyData: KeyData | null, chosenFeatures: Map<string, ChosenFeature>, allowMisinterpretations: boolean = true, allowUncertainties: boolean = true) => {
+  const stateParentMap = useMemo(() => {
+    const map = new Map<string, string>();
+    if (!keyData) return map;
+    const traverse = (nodes: FeatureNode[], parentId: string | null) => {
+      for (let i = 0; i < nodes.length; i++) {
+        const node = nodes[i];
+        if (node.isState && parentId) {
+          map.set(node.id, parentId);
+        }
+        if (node.children && node.children.length > 0) {
+          traverse(node.children, node.id);
+        }
+      }
+    };
+    traverse(keyData.featureTree, null);
+    return map;
+  }, [keyData]);
+
   return useMemo(() => {
     if (!keyData) {
       return { directMatches: new Set<string>(), indirectMatches: new Set<string>(), discardedEntityIds: new Set<string>(), directlyDiscarded: new Set<string>(), uncertainMatchIds: new Set<string>(), misinterpretedMatchIds: new Set<string>() };
@@ -16,6 +33,7 @@ export const useKeyFiltering = (keyData: KeyData | null, chosenFeatures: Map<str
     }
 
     const directlyDiscarded = new Set<string>();
+    const directMatches = new Set<string>();
     const uncertainMatchIds = new Set<string>();
     const misinterpretedMatchIds = new Set<string>();
 
@@ -27,17 +45,20 @@ export const useKeyFiltering = (keyData: KeyData | null, chosenFeatures: Map<str
       if (!feature) continue;
 
       if (feature.isState) {
-        const parent = getFeatureParentNode(featureId, keyData.featureTree);
-        if (parent) {
-          if (!choicesByParent.has(parent.id)) choicesByParent.set(parent.id, []);
-          choicesByParent.get(parent.id)!.push({ id: featureId, choice, stateNode: feature });
-        } else {
-          if (!choicesByParent.has(featureId)) choicesByParent.set(featureId, []);
-          choicesByParent.get(featureId)!.push({ id: featureId, choice, stateNode: feature });
+        const groupKey = stateParentMap.get(featureId) || featureId;
+        let list = choicesByParent.get(groupKey);
+        if (!list) {
+          list = [];
+          choicesByParent.set(groupKey, list);
         }
+        list.push({ id: featureId, choice, stateNode: feature });
       } else {
-        if (!choicesByParent.has(featureId)) choicesByParent.set(featureId, []);
-        choicesByParent.get(featureId)!.push({ id: featureId, choice, stateNode: feature });
+        let list = choicesByParent.get(featureId);
+        if (!list) {
+          list = [];
+          choicesByParent.set(featureId, list);
+        }
+        list.push({ id: featureId, choice, stateNode: feature });
       }
     }
 
@@ -46,6 +67,7 @@ export const useKeyFiltering = (keyData: KeyData | null, chosenFeatures: Map<str
       let isMismatch = false;
       let hasUncertainty = false;
       let hasMisinterpretation = false;
+      const entityScoreMap = keyData.entityScores.get(entityId);
 
       for (const [parentId, choices] of choicesByParent.entries()) {
         const parentFeatureData = keyData.allFeatures.get(parentId);
@@ -55,8 +77,9 @@ export const useKeyFiltering = (keyData: KeyData | null, chosenFeatures: Map<str
           let anyStateMatched = false;
           let allStatesMatched = true;
 
-          for (const stateChoice of choices) {
-            const score = keyData.entityScores.get(entityId)?.get(stateChoice.id);
+          for (let i = 0; i < choices.length; i++) {
+            const stateChoice = choices[i];
+            const score = entityScoreMap?.get(stateChoice.id);
             let stateMatched = false;
 
             if (score) {
@@ -80,7 +103,7 @@ export const useKeyFiltering = (keyData: KeyData | null, chosenFeatures: Map<str
         } else {
           // Numeric feature evaluation
           const choice = choices[0];
-          const score = keyData.entityScores.get(entityId)?.get(choice.id);
+          const score = entityScoreMap?.get(choice.id);
           if (!score) { isMismatch = true; break; }
           const numVal = parseFloat(String(choice.choice.value));
           if (isNaN(numVal) || numVal < (score as NumericScore).min || numVal > (score as NumericScore).max) {
@@ -92,24 +115,23 @@ export const useKeyFiltering = (keyData: KeyData | null, chosenFeatures: Map<str
 
       if (isMismatch) {
         // This entity has a direct mismatch. Mark it and move to the next entity.
-        directlyDiscarded.add(entityId as string);
+        directlyDiscarded.add(entityId);
       } else {
         // It matched safely. Keep track of any interpretive tolerances
-        if (hasMisinterpretation) misinterpretedMatchIds.add(entityId as string);
-        if (hasUncertainty) uncertainMatchIds.add(entityId as string);
+        directMatches.add(entityId);
+        if (hasMisinterpretation) misinterpretedMatchIds.add(entityId);
+        if (hasUncertainty) uncertainMatchIds.add(entityId);
       }
     }
 
-    // 2. Direct matches are all entities that are NOT directly discarded.
-    const directMatches = new Set([...allEntityIds].filter(id => !directlyDiscarded.has(id as string)));
-
-    // 3. Calculate indirect matches (parents of remaining entities).
+    // 2. Calculate indirect matches (parents of remaining entities).
     const indirectMatches = new Set<string>();
     const remainingIds = new Set(directMatches);
 
     const buildIndirectHierarchy = (nodes: EntityNode[]): boolean => {
       let subtreeHasMatch = false;
-      for (const node of nodes) {
+      for (let i = 0; i < nodes.length; i++) {
+        const node = nodes[i];
         let nodeHasMatch = remainingIds.has(node.id);
         if (node.isGroup) {
           const childrenMatch = buildIndirectHierarchy(node.children);
@@ -126,9 +148,12 @@ export const useKeyFiltering = (keyData: KeyData | null, chosenFeatures: Map<str
 
     buildIndirectHierarchy(keyData.entityTree);
 
-    // 4. Total discarded entities are everyone not in the final remaining set.
-    const discardedEntityIds = new Set([...allEntityIds].filter(id => !remainingIds.has(id)));
+    // 3. Total discarded entities are everyone not in the final remaining set.
+    const discardedEntityIds = new Set<string>();
+    for (const id of allEntityIds) {
+      if (!remainingIds.has(id)) discardedEntityIds.add(id);
+    }
 
     return { directMatches, indirectMatches, discardedEntityIds, directlyDiscarded, uncertainMatchIds, misinterpretedMatchIds };
-  }, [keyData, chosenFeatures, allowMisinterpretations, allowUncertainties]);
+  }, [keyData, chosenFeatures, allowMisinterpretations, allowUncertainties, stateParentMap]);
 };

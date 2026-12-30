@@ -74,7 +74,7 @@ export const CustomSelect: React.FC<CustomSelectProps> = ({ value, options, onCh
           <button
             key={option.value}
             type="button"
-            className={`w-full flex justify-start items-center text-left px-4 py-2.5 text-sm transition-colors hover:bg-hover-bg/80 ${option.value === value ? 'text-accent font-bold bg-accent/5' : 'text-text font-medium'}`}
+            className={`w-full flex justify-start items-center text-left px-4 py-2.5 text-sm transition-colors hover:bg-hover-bg/80 cursor-pointer ${option.value === value ? 'text-accent font-bold bg-accent/5' : 'text-text font-medium'}`}
             onClick={(e) => {
               e.preventDefault();
               onChange(option.value);

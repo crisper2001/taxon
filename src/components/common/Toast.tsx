@@ -15,18 +15,20 @@ export const Toast: React.FC<ToastProps> = ({ message, onClose, duration = 3000 
   }, [onClose]);
 
   useEffect(() => {
+    let closeTimer: ReturnType<typeof setTimeout> | undefined;
     // Small delay to allow the DOM to render before adding the visible class for fade-in
     const showTimer = setTimeout(() => setIsVisible(true), 50);
 
     const hideTimer = setTimeout(() => {
       setIsVisible(false);
       // Wait for the fade-out transition to finish before calling onClose to remove from DOM
-      setTimeout(() => onCloseRef.current(), 300);
+      closeTimer = setTimeout(() => onCloseRef.current(), 300);
     }, duration);
 
     return () => {
       clearTimeout(showTimer);
       clearTimeout(hideTimer);
+      if (closeTimer) clearTimeout(closeTimer);
     };
   }, [duration]);
 

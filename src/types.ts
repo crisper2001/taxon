@@ -60,6 +60,9 @@ export interface Characteristic {
   parent: string;
   type: 'state' | 'numeric';
   score?: ScoreType;
+  scoreName?: string;
+  scoreColor?: string;
+  scoreIcon?: string;
 }
 
 export interface EntityProfile {
@@ -89,10 +92,19 @@ export interface ChosenFeature {
   value?: string | number; // value for numeric features
 }
 
+export interface DraftStateValue {
+  id: string;
+  name: string;
+  color?: string;
+  iconType?: string;
+}
+
 export interface DraftState {
   id: string;
   name: string;
+  description?: string;
   media?: Media[];
+  values?: DraftStateValue[];
 }
 
 export interface DraftFeature {
@@ -132,7 +144,9 @@ export type ModalState =
   | { type: 'keyInfo' }
   | { type: 'preferences' }
   | { type: 'lightbox'; media: Media[]; startIndex: number }
-  | { type: 'confirmClear' };
+  | { type: 'confirmClear' }
+  | { type: 'confirmClearData' }
+  | { type: 'selectImportMode'; pendingFile?: File };
 
 export interface GeminiFeatureMatch {
   id: string;
@@ -174,6 +188,9 @@ export interface RawChatMessage {
   versions?: AiMessageVersion[];
   currentVersionIndex?: number;
   draftSnapshot?: DraftKeyData;
+  imageUrl?: string;
+  imageBase64?: string;
+  imageMimeType?: string;
 }
 
 export interface ChatMessage {

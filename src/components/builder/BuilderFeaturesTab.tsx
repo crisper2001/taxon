@@ -2,12 +2,11 @@ import React, { useRef, useState, useEffect, useCallback } from 'react';
 import { Icon } from '../common/Icon';
 import type { DraftKeyData, DraftFeature } from '../../types';
 import { ConfirmModal, BuilderFeatureModal } from '../modals';
-import { processImage } from '../../utils/imageUtils';
-import { useTreeDragAndDrop, useSearchAutoScroll } from '../../hooks';
+import { useAutoHideFooter, useTreeDragAndDrop, useSearchAutoScroll } from '../../hooks';
+import { generateId, getDefaultStateValues } from '../../utils/builderUtils';
+import { hasCycle, canPlaceUnderParent, MAX_TREE_DEPTH } from '../../utils/treeUtils';
 import { BuilderListHeader } from './BuilderListHeader';
 import { BuilderListItem } from './BuilderListItem';
-
-const generateId = () => Math.random().toString(36).substr(2, 9);
 
 const MemoizedFeatureItem = React.memo(({
   f, depth, hasChildren, isFirst, isLast, isSelected, isCollapsed, dragOverId, isDragged, anyDragged, draggedItemType, draggedItemParentId, draggedItemId, isSearchDimmed, isSearchMatch,
@@ -15,15 +14,12 @@ const MemoizedFeatureItem = React.memo(({
   featureTreeDnd, setDragOverId, setDraggedItem, moveStateToFeature, moveFeature, reorderFeatures, updateFeature,
   dragStateRef, collapsedFeaturesRef, ghostRef
 }: any) => {
-  const checkFeatureCycle = (draggedId: string, targetId: string) => {
-    let current: string | undefined = targetId;
-    const features = dragStateRef.current.draftKey.features;
-    while (current) {
-      if (current === draggedId) return true;
-      current = features.find((x: any) => x.id === current)?.parentId;
-    }
-    return false;
-  };
+  const checkFeatureCycle = (draggedId: string, targetId: string) =>
+    hasCycle(dragStateRef.current.draftKey.features, draggedId, targetId);
+  const canNestFeature = (draggedId: string, newParentId: string | undefined) =>
+    canPlaceUnderParent(dragStateRef.current.draftKey.features, draggedId, newParentId, MAX_TREE_DEPTH);
+  const getFeatureParentId = (targetId: string): string | undefined =>
+    dragStateRef.current.draftKey.features.find((x: any) => x.id === targetId)?.parentId;
 
   const iconName = f.type === 'state' ? 'Tag' : 'Hash';
   const isDragOverCenter = dragOverId === f.id;
@@ -75,9 +71,16 @@ const MemoizedFeatureItem = React.memo(({
           const rect = e.currentTarget.getBoundingClientRect();
           const y = e.clientY - rect.top;
           const isExpanded = !isCollapsed && hasChildren;
-          if (y < rect.height * 0.25) { if (dragOverId !== `before-${f.id}`) setDragOverId(`before-${f.id}`); }
-          else if (y > rect.height * 0.75 && !isExpanded) { if (dragOverId !== `after-${f.id}`) setDragOverId(`after-${f.id}`); }
-          else { if (dragOverId !== f.id) setDragOverId(f.id); }
+          if (y < rect.height * 0.25) {
+            if (canNestFeature(draggedItemId, getFeatureParentId(f.id))) { if (dragOverId !== `before-${f.id}`) setDragOverId(`before-${f.id}`); }
+            else setDragOverId(null);
+          } else if (y > rect.height * 0.75 && !isExpanded) {
+            if (canNestFeature(draggedItemId, getFeatureParentId(f.id))) { if (dragOverId !== `after-${f.id}`) setDragOverId(`after-${f.id}`); }
+            else setDragOverId(null);
+          } else {
+            if (canNestFeature(draggedItemId, f.id)) { if (dragOverId !== f.id) setDragOverId(f.id); }
+            else setDragOverId(null);
+          }
         }
       }}
       onDragLeave={() => featureTreeDnd.onDragLeave(f.id)}
@@ -91,9 +94,13 @@ const MemoizedFeatureItem = React.memo(({
           const rect = e.currentTarget.getBoundingClientRect();
           const y = e.clientY - rect.top;
           const isExpanded = !isCollapsed && hasChildren;
-          if (y < rect.height * 0.25) reorderFeatures(draggedItemId, f.id, 'before');
-          else if (y > rect.height * 0.75 && !isExpanded) reorderFeatures(draggedItemId, f.id, 'after');
-          else updateFeature(draggedItemId, { parentId: f.id });
+          if (y < rect.height * 0.25) {
+            if (canNestFeature(draggedItemId, getFeatureParentId(f.id))) reorderFeatures(draggedItemId, f.id, 'before');
+          } else if (y > rect.height * 0.75 && !isExpanded) {
+            if (canNestFeature(draggedItemId, getFeatureParentId(f.id))) reorderFeatures(draggedItemId, f.id, 'after');
+          } else if (canNestFeature(draggedItemId, f.id)) {
+            updateFeature(draggedItemId, { parentId: f.id });
+          }
         }
         setDraggedItem(null);
       }}
@@ -101,7 +108,6 @@ const MemoizedFeatureItem = React.memo(({
       onTouchMove={(e) => {
         if (anyDragged) {
           e.stopPropagation();
-          if (e.cancelable) e.preventDefault();
         }
         const touch = e.touches[0];
         if (!anyDragged) {
@@ -138,9 +144,9 @@ const MemoizedFeatureItem = React.memo(({
               const targetDraftFeat = dragStateRef.current.draftKey.features.find((x: any) => x.id === targetId);
               const targetHasChildren = dragStateRef.current.draftKey.features.some((x: any) => x.parentId === targetId) || (targetDraftFeat?.type === 'state' && (targetDraftFeat.states?.length || 0) > 0);
               const isExpanded = !collapsedFeaturesRef.current.has(targetId) && targetHasChildren;
-              if (y < rect.height * 0.25) setDragOverId(`before-${targetId}`);
-              else if (y > rect.height * 0.75 && !isExpanded) setDragOverId(`after-${targetId}`);
-              else setDragOverId(targetId);
+              if (y < rect.height * 0.25) setDragOverId(canNestFeature(draggedItemId, getFeatureParentId(targetId)) ? `before-${targetId}` : null);
+              else if (y > rect.height * 0.75 && !isExpanded) setDragOverId(canNestFeature(draggedItemId, getFeatureParentId(targetId)) ? `after-${targetId}` : null);
+              else setDragOverId(canNestFeature(draggedItemId, targetId) ? targetId : null);
             }
             }
           } else setDragOverId(null);
@@ -153,9 +159,13 @@ const MemoizedFeatureItem = React.memo(({
           if (dragOverId) {
             const targetRawId = dragOverId.replace('before-', '').replace('after-', '');
             if (!checkFeatureCycle(draggedItemId, targetRawId)) {
-              if (dragOverId.startsWith('before-')) reorderFeatures(draggedItemId, targetRawId, 'before');
-              else if (dragOverId.startsWith('after-')) reorderFeatures(draggedItemId, targetRawId, 'after');
-              else if (dragOverId !== draggedItemId) updateFeature(draggedItemId, { parentId: dragOverId });
+              if (dragOverId.startsWith('before-')) {
+                if (canNestFeature(draggedItemId, getFeatureParentId(targetRawId))) reorderFeatures(draggedItemId, targetRawId, 'before');
+              } else if (dragOverId.startsWith('after-')) {
+                if (canNestFeature(draggedItemId, getFeatureParentId(targetRawId))) reorderFeatures(draggedItemId, targetRawId, 'after');
+              } else if (dragOverId !== draggedItemId && canNestFeature(draggedItemId, dragOverId)) {
+                updateFeature(draggedItemId, { parentId: dragOverId });
+              }
             }
           }
           setDraggedItem(null); setDragOverId(null);
@@ -177,15 +187,8 @@ const MemoizedStateItem = React.memo(({
   setDraggedItem, setDragOverId, dragStateRef, reorderStates, moveStateToFeature,
   lastTouchPos, touchTimeout, ghostRef, moveState, reorderFeatures
 }: any) => {
-  const checkFeatureCycle = (draggedId: string, targetId: string) => {
-    let current: string | undefined = targetId;
-    const features = dragStateRef.current.draftKey.features;
-    while (current) {
-      if (current === draggedId) return true;
-      current = features.find((x: any) => x.id === current)?.parentId;
-    }
-    return false;
-  };
+  const checkFeatureCycle = (draggedId: string, targetId: string) =>
+    hasCycle(dragStateRef.current.draftKey.features, draggedId, targetId);
 
   const isDragOverCenter = dragOverId === s.id;
   const isDragOverTop = dragOverId === `before-${s.id}`;
@@ -276,7 +279,6 @@ const MemoizedStateItem = React.memo(({
           return;
         }
         e.stopPropagation();
-        if (e.cancelable) e.preventDefault();
         lastTouchPos.current = { x: touch.clientX, y: touch.clientY };
         if (ghostRef.current) {
           ghostRef.current.style.left = `${touch.clientX}px`;
@@ -339,6 +341,7 @@ interface BuilderFeaturesTabProps {
   draftKey: DraftKeyData;
   updateDraftKey: (updater: (prev: DraftKeyData) => DraftKeyData) => void;
   t: (key: string) => string;
+  addToast: (message: string) => void;
   selectedFeatureId: string | null;
   setSelectedFeatureId: (id: string | null) => void;
   collapsedFeatures: Set<string>;
@@ -356,7 +359,7 @@ interface BuilderFeaturesTabProps {
 }
 
 export const BuilderFeaturesTab: React.FC<BuilderFeaturesTabProps> = React.memo(({
-  draftKey, updateDraftKey, t, selectedFeatureId, setSelectedFeatureId, collapsedFeatures, toggleFeatureCollapse,
+  draftKey, updateDraftKey, t, addToast, selectedFeatureId, setSelectedFeatureId, collapsedFeatures, toggleFeatureCollapse,
   setCollapsedFeatures,
   draggedItem, setDraggedItem, dragOverId, setDragOverId, draggedMedia, setDraggedMedia, setEditingMedia, setDeleteTarget, isSwiping
 }) => {
@@ -373,26 +376,22 @@ export const BuilderFeaturesTab: React.FC<BuilderFeaturesTabProps> = React.memo(
   const collapsedFeaturesRef = useRef(collapsedFeatures);
   collapsedFeaturesRef.current = collapsedFeatures;
 
-  const [isFooterVisible, setIsFooterVisible] = useState(false);
-  const hideTimeoutRef = useRef<NodeJS.Timeout | null>(null);
-
-  const showFooter = useCallback(() => {
-    if (hideTimeoutRef.current) clearTimeout(hideTimeoutRef.current);
-    setIsFooterVisible(true);
-  }, []);
-
-  const hideFooter = useCallback(() => {
-    hideTimeoutRef.current = setTimeout(() => {
-      setIsFooterVisible(false);
-    }, 300);
-  }, []);
+  const { isFooterVisible, showFooter, hideFooter } = useAutoHideFooter();
 
   useEffect(() => {
     return () => {
       if (touchTimeout.current) clearTimeout(touchTimeout.current);
-      if (hideTimeoutRef.current) clearTimeout(hideTimeoutRef.current);
     };
   }, []);
+
+  useEffect(() => {
+    if (!draggedItem && !draggedMedia && !draggedValue) return;
+    const preventScroll = (e: TouchEvent) => {
+      if (e.cancelable) e.preventDefault();
+    };
+    document.addEventListener('touchmove', preventScroll, { passive: false });
+    return () => document.removeEventListener('touchmove', preventScroll);
+  }, [draggedItem, draggedMedia, draggedValue]);
 
   useEffect(() => {
     if (!searchTerm) {
@@ -515,14 +514,6 @@ export const BuilderFeaturesTab: React.FC<BuilderFeaturesTabProps> = React.memo(
     return () => { if (scrollAnimRef.current) cancelAnimationFrame(scrollAnimRef.current); };
   }, [draggedItem, draggedMedia, draggedValue]);
 
-  const getDefaultStateValues = (t: any) => [
-    { id: '1', name: t('kbScoreCommon') || 'Common' },
-    { id: '2', name: t('kbScoreRare') || 'Rare' },
-    { id: '3', name: t('scoreUncertain') || 'Uncertain' },
-    { id: '4', name: t('scoreCommonMisinterpret') || 'Common (misinterpreted)' },
-    { id: '5', name: t('scoreRareMisinterpret') || 'Rare (misinterpreted)' }
-  ];
-
   const [typeChangeConfirm, setTypeChangeConfirm] = useState<{ featureId: string, newType: 'numeric' | 'state' } | null>(null);
 
   const requestTypeChange = (featureId: string, newType: 'numeric' | 'state') => {
@@ -622,6 +613,7 @@ export const BuilderFeaturesTab: React.FC<BuilderFeaturesTabProps> = React.memo(
         entities: newEntities
       };
     });
+    addToast(t('kbFeatureDuplicated'));
   };
 
   const duplicateState = (featureId: string, stateId: string) => {
@@ -643,6 +635,7 @@ export const BuilderFeaturesTab: React.FC<BuilderFeaturesTabProps> = React.memo(
         return f;
       })
     }));
+    addToast(t('kbStateDuplicated'));
   };
 
   const addState = (featureId: string) => {
@@ -657,120 +650,12 @@ export const BuilderFeaturesTab: React.FC<BuilderFeaturesTabProps> = React.memo(
     }));
   };
 
-  const addStateValue = (featureId: string, stateId: string) => {
-    updateDraftKey(prev => ({
-      ...prev,
-      features: prev.features.map(f => {
-        if (f.id === featureId) {
-          return {
-            ...f,
-            states: f.states.map(s => {
-              if (s.id === stateId) {
-                const vals = (s as any).values || getDefaultStateValues(t);
-                return { ...s, values: [...vals, { id: generateId(), name: t('value' as any) || 'Value' }] };
-              }
-              return s;
-            })
-          };
-        }
-        return f;
-      })
-    }));
-  };
-
-  const updateStateValue = (featureId: string, stateId: string, valueId: string, updates: any) => {
-    updateDraftKey(prev => ({
-      ...prev,
-      features: prev.features.map(f => {
-        if (f.id === featureId) {
-          return {
-            ...f,
-            states: f.states.map(s => {
-              if (s.id === stateId) {
-                const vals = (s as any).values || getDefaultStateValues(t);
-                return { ...s, values: vals.map((v: any) => v.id === valueId ? { ...v, ...updates } : v) };
-              }
-              return s;
-            })
-          };
-        }
-        return f;
-      })
-    }));
-  };
-
-  const deleteStateValue = (featureId: string, stateId: string, valueId: string) => {
-    updateDraftKey(prev => ({
-      ...prev,
-      features: prev.features.map(f => {
-        if (f.id === featureId) {
-          return {
-            ...f,
-            states: f.states.map(s => {
-              if (s.id === stateId) {
-                const vals = (s as any).values || getDefaultStateValues(t);
-                return { ...s, values: vals.filter((v: any) => v.id !== valueId) };
-              }
-              return s;
-            })
-          };
-        }
-        return f;
-      }),
-      entities: prev.entities.map(e => {
-        const newScores = { ...e.scores };
-        if (newScores[stateId] === valueId) delete newScores[stateId];
-        return { ...e, scores: newScores };
-      })
-    }));
-  };
-
   const updateState = (featureId: string, stateId: string, updates: any) => {
     updateDraftKey(prev => ({
       ...prev,
       features: prev.features.map(f => {
         if (f.id === featureId) {
           return { ...f, states: f.states.map(s => s.id === stateId ? { ...s, ...updates } : s) };
-        }
-        return f;
-      })
-    }));
-  };
-
-  const reorderFeatureMedia = (featureId: string, from: number, to: number) => {
-    if (from === to) return;
-    updateDraftKey(prev => ({
-      ...prev,
-      features: prev.features.map(f => {
-        if (f.id === featureId && f.media) {
-          const newMedia = [...f.media];
-          const [moved] = newMedia.splice(from, 1);
-          newMedia.splice(to, 0, moved);
-          return { ...f, media: newMedia };
-        }
-        return f;
-      })
-    }));
-  };
-
-  const reorderStateMedia = (featureId: string, stateId: string, from: number, to: number) => {
-    if (from === to) return;
-    updateDraftKey(prev => ({
-      ...prev,
-      features: prev.features.map(f => {
-        if (f.id === featureId) {
-          return {
-            ...f,
-            states: f.states.map(s => {
-              if (s.id === stateId && s.media) {
-                const newMedia = [...s.media];
-                const [moved] = newMedia.splice(from, 1);
-                newMedia.splice(to, 0, moved);
-                return { ...s, media: newMedia };
-              }
-              return s;
-            })
-          };
         }
         return f;
       })
@@ -899,23 +784,6 @@ export const BuilderFeaturesTab: React.FC<BuilderFeaturesTabProps> = React.memo(
     });
   };
 
-  const handleAddImages = async (fileList: FileList | File[] | null, targetType: 'feature' | 'state', id: string, parentId?: string) => {
-    if (!fileList) return;
-    const files = Array.from(fileList).filter(f => f.type.startsWith('image/'));
-    if (files.length === 0) return;
-    const processed = await Promise.all(files.map(f => processImage(f)));
-    const newMedia = processed.map(p => ({ url: `data:${p.mimeType};base64,${p.base64}` }));
-
-    if (targetType === 'feature') {
-      const feature = draftKey.features.find(f => f.id === id);
-      updateFeature(id, { media: [...(feature?.media || []), ...newMedia] });
-    } else if (targetType === 'state' && parentId) {
-      const feature = draftKey.features.find(f => f.id === parentId);
-      const state = feature?.states.find(s => s.id === id);
-      updateState(parentId, id, { media: [...(state?.media || []), ...newMedia] });
-    }
-  };
-
   const selectedFeature = draftKey.features.find(f => f.id === selectedFeatureId);
   const selectedStateParent = !selectedFeature ? draftKey.features.find(f => f.states?.some(s => s.id === selectedFeatureId)) : undefined;
   const selectedState = selectedStateParent?.states.find(s => s.id === selectedFeatureId);
@@ -1006,18 +874,21 @@ export const BuilderFeaturesTab: React.FC<BuilderFeaturesTabProps> = React.memo(
         title={t('kbFeatures')}
         icon="Tags"
         count1={draftKey.features.length}
-        count1Title={t('kbFeatures')}
+        count1Title={t('kbFeaturesCount' as any).replace('{count}', String(draftKey.features.length))}
         count2={draftKey.features.reduce((acc, f) => acc + (f.type === 'state' ? f.states.length : 0), 0)}
-        count2Title={t('kbStates')}
+        count2Title={t('kbStatesCount' as any).replace('{count}', String(draftKey.features.reduce((acc, f) => acc + (f.type === 'state' ? f.states.length : 0), 0)))}
         searchTerm={searchTerm} setSearchTerm={setSearchTerm} searchInputRef={searchInputRef}
         matchCount={matchCount} currentMatchIndex={currentMatchIndex} setCurrentMatchIndex={setCurrentMatchIndex}
         t={t as any}
       />
       <div
         ref={containerRef}
-        className={`panel-content grow p-3 flex flex-col transition-colors ${draggedItem || draggedMedia || draggedValue || isSwiping ? 'overflow-hidden touch-none' : 'overflow-y-auto'}`}
+        className={`panel-content grow p-2 ${draggedItem || draggedMedia || draggedValue || isSwiping ? 'overflow-hidden touch-none' : 'overflow-y-auto'}`}
+        style={{ contain: 'content', willChange: 'auto' }}
       >
-        {renderFeatureList()}
+        <div className="p-1 flex flex-col" style={{ willChange: 'auto' }}>
+          {renderFeatureList()}
+        </div>
       </div>
 
       <BuilderFeatureModal
@@ -1028,6 +899,7 @@ export const BuilderFeaturesTab: React.FC<BuilderFeaturesTabProps> = React.memo(
         selectedStateParent={selectedStateParent}
         setSelectedFeatureId={setSelectedFeatureId}
         t={t as any}
+        addToast={addToast}
         updateFeature={updateFeature}
         duplicateFeature={duplicateFeature}
         setDeleteTarget={setDeleteTarget}
@@ -1037,16 +909,10 @@ export const BuilderFeaturesTab: React.FC<BuilderFeaturesTabProps> = React.memo(
         toggleFeatureCollapse={toggleFeatureCollapse}
         duplicateState={duplicateState}
         updateState={updateState}
-        addStateValue={addStateValue}
-        updateStateValue={updateStateValue}
-        deleteStateValue={deleteStateValue}
         dragOverId={dragOverId}
         setDragOverId={setDragOverId}
         draggedMedia={draggedMedia}
         setDraggedMedia={setDraggedMedia}
-        reorderFeatureMedia={reorderFeatureMedia}
-        reorderStateMedia={reorderStateMedia}
-        handleAddImages={handleAddImages}
         setEditingMedia={setEditingMedia}
         ghostRef={ghostRef}
         lastTouchPos={lastTouchPos}

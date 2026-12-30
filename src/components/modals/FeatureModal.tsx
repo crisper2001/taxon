@@ -1,10 +1,10 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { Modal } from './Modal';
-import { ImageViewer } from '../common';
-import type { KeyData, Media, FeatureNode } from '../../types';
-import { Icon } from '../common/Icon';
-import { Markdown } from '../common';
+import { ImageViewer, Markdown, Icon } from '../common';
+import type { KeyData, Media } from '../../types';
 import { useSwipe } from '../../hooks';
+import { findFeatureNode } from '../../utils/FeatureUtils';
+import { useAppContext } from '../../context/AppContext';
 
 interface FeatureModalProps {
     isOpen: boolean;
@@ -16,14 +16,22 @@ interface FeatureModalProps {
 }
 
 export const FeatureModal: React.FC<FeatureModalProps> = ({ isOpen, onClose, featureId, keyData, t, onImageClick }) => {
+    const { lang } = useAppContext();
+    const isRtl = lang === 'ar' || lang === 'he';
     const [activeFeatureId, setActiveFeatureId] = useState(featureId);
     const [mobileTab, setMobileTab] = useState<'image' | 'details'>('image');
 
     const { swipeOffset, isSwiping, handleTouchStart, handleTouchMove, handleTouchEnd } = useSwipe(
-        () => { if (mobileTab === 'image') setMobileTab('details'); },
-        () => { if (mobileTab === 'details') setMobileTab('image'); },
-        mobileTab === 'image',
-        mobileTab === 'details'
+        () => {
+            if (isRtl) { if (mobileTab === 'details') setMobileTab('image'); }
+            else { if (mobileTab === 'image') setMobileTab('details'); }
+        },
+        () => {
+            if (isRtl) { if (mobileTab === 'image') setMobileTab('details'); }
+            else { if (mobileTab === 'details') setMobileTab('image'); }
+        },
+        isRtl ? mobileTab === 'details' : mobileTab === 'image',
+        isRtl ? mobileTab === 'image' : mobileTab === 'details'
     );
 
     useEffect(() => {
@@ -38,17 +46,7 @@ export const FeatureModal: React.FC<FeatureModalProps> = ({ isOpen, onClose, fea
 
     const featureNode = useMemo(() => {
         if (!keyData || !activeFeatureId) return null;
-        const findNode = (nodes: FeatureNode[]): FeatureNode | null => {
-            for (const n of nodes) {
-                if (n.id === activeFeatureId) return n;
-                if (n.children && n.children.length > 0) {
-                    const found = findNode(n.children);
-                    if (found) return found;
-                }
-            }
-            return null;
-        };
-        return findNode(keyData.featureTree);
+        return findFeatureNode(keyData.featureTree, activeFeatureId);
     }, [keyData, activeFeatureId]);
 
     const tabIndex = mobileTab === 'image' ? 0 : 1;
@@ -64,7 +62,7 @@ export const FeatureModal: React.FC<FeatureModalProps> = ({ isOpen, onClose, fea
         <Modal isOpen={isOpen} onClose={onClose} title={modalTitle} size="lg">
             <div className="flex flex-col h-[75vh] bg-bg/80 backdrop-blur-sm rounded-b-3xl overflow-hidden relative">
                 <div className="flex md:contents flex-col grow min-h-0 overflow-hidden relative" onTouchStart={handleTouchStart} onTouchMove={handleTouchMove} onTouchEnd={handleTouchEnd}>
-                    <div className={`entity-modal-mobile-view grow ${isSwiping ? 'is-swiping' : ''}`} style={{ '--mobile-tab-offset': `-${tabIndex * 100}%`, '--swipe-offset': `${swipeOffset}px` } as React.CSSProperties}>
+                    <div className={`entity-modal-mobile-view grow ${isSwiping ? 'is-swiping' : ''}`} style={{ '--mobile-tab-offset': isRtl ? `${tabIndex * 100}%` : `-${tabIndex * 100}%`, '--swipe-offset': `${swipeOffset}px` } as React.CSSProperties}>
                         <ImageViewer
                             media={media}
                             altText={feature?.name || ''}

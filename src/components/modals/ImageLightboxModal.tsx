@@ -33,7 +33,8 @@ const calculateBounds = (newX: number, newY: number, currentScale: number, wrapp
 };
 
 export const ImageLightboxModal: React.FC<ImageLightboxModalProps> = ({ isOpen, onClose, media, startIndex = 0 }) => {
-  const { t } = useAppContext();
+  const { t, lang } = useAppContext();
+  const isRtl = lang === 'ar' || lang === 'he';
   const [isRendered, setIsRendered] = useState(isOpen);
   const [isVisible, setIsVisible] = useState(false);
   const [currentIndex, setCurrentIndex] = useState(startIndex);
@@ -43,11 +44,80 @@ export const ImageLightboxModal: React.FC<ImageLightboxModalProps> = ({ isOpen, 
   const [isNavHovered, setIsNavHovered] = useState(false);
   const [scale, setScale] = useState(1);
   const [position, setPosition] = useState({ x: 0, y: 0 });
+  const [minimapRect, setMinimapRect] = useState<{ left: number; top: number; width: number; height: number; aspectRatio: number } | null>(null);
   
   const pinchRef = useRef({ distance: 0, originScale: 1 });
   const panRef = useRef({ active: false, moved: false, start: { x: 0, y: 0 }, originPos: { x: 0, y: 0 } });
   const touchStart = useRef<{ x: number, y: number } | null>(null);
   const thumbnailsContainerRef = useRef<HTMLDivElement>(null);
+  const activeImgRef = useRef<HTMLImageElement | null>(null);
+  const activeSlideRef = useRef<HTMLDivElement | null>(null);
+  const minimapDragRef = useRef(false);
+
+  const updateMinimap = useCallback(() => {
+    const img = activeImgRef.current;
+    const slide = activeSlideRef.current;
+    if (!img || !slide || scale <= 1) {
+      setMinimapRect(null);
+      return;
+    }
+    const baseW = img.offsetWidth;
+    const baseH = img.offsetHeight;
+    if (baseW === 0 || baseH === 0) return;
+
+    const scaledW = baseW * scale;
+    const scaledH = baseH * scale;
+    const contW = slide.clientWidth;
+    const contH = slide.clientHeight;
+
+    const visibleW = Math.min(1, contW / scaledW);
+    const visibleH = Math.min(1, contH / scaledH);
+    const rawLeft = (scaledW / 2 - contW / 2 - position.x) / scaledW;
+    const rawTop = (scaledH / 2 - contH / 2 - position.y) / scaledH;
+
+    setMinimapRect({
+      left: Math.min(Math.max(rawLeft, 0), 1 - visibleW),
+      top: Math.min(Math.max(rawTop, 0), 1 - visibleH),
+      width: visibleW,
+      height: visibleH,
+      aspectRatio: baseW / baseH
+    });
+  }, [scale, position]);
+
+  useEffect(() => {
+    updateMinimap();
+  }, [updateMinimap, currentIndex, isOpen]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    window.addEventListener('resize', updateMinimap);
+    return () => window.removeEventListener('resize', updateMinimap);
+  }, [isOpen, updateMinimap]);
+
+  const jumpFromMinimap = (clientX: number, clientY: number, minimapEl: HTMLElement) => {
+    const img = activeImgRef.current;
+    const slide = activeSlideRef.current;
+    if (!img || !slide || scale <= 1) return;
+
+    const rect = minimapEl.getBoundingClientRect();
+    const fracX = Math.min(Math.max((clientX - rect.left) / rect.width, 0), 1);
+    const fracY = Math.min(Math.max((clientY - rect.top) / rect.height, 0), 1);
+
+    const scaledW = img.offsetWidth * scale;
+    const scaledH = img.offsetHeight * scale;
+    const contW = slide.clientWidth;
+    const contH = slide.clientHeight;
+    const maxX = Math.max(0, (scaledW - contW) / 2);
+    const maxY = Math.max(0, (scaledH - contH) / 2);
+
+    const targetX = (0.5 - fracX) * scaledW;
+    const targetY = (0.5 - fracY) * scaledH;
+
+    setPosition({
+      x: Math.min(Math.max(targetX, -maxX), maxX),
+      y: Math.min(Math.max(targetY, -maxY), maxY)
+    });
+  };
 
   const [modalId] = useState(() => `lightbox-${Math.random().toString(36).substr(2, 9)}`);
 
@@ -204,8 +274,13 @@ export const ImageLightboxModal: React.FC<ImageLightboxModalProps> = ({ isOpen, 
 
         if (isSwiping) {
           let effectiveDelta = deltaX;
-          if (currentIndex === 0 && deltaX > 0) effectiveDelta *= 0.3;
-          if (currentIndex === activeMedia.length - 1 && deltaX < 0) effectiveDelta *= 0.3;
+          if (isRtl) {
+            if (currentIndex === 0 && deltaX < 0) effectiveDelta *= 0.3;
+            if (currentIndex === activeMedia.length - 1 && deltaX > 0) effectiveDelta *= 0.3;
+          } else {
+            if (currentIndex === 0 && deltaX > 0) effectiveDelta *= 0.3;
+            if (currentIndex === activeMedia.length - 1 && deltaX < 0) effectiveDelta *= 0.3;
+          }
           setSwipeOffset(effectiveDelta);
         }
       }
@@ -223,8 +298,13 @@ export const ImageLightboxModal: React.FC<ImageLightboxModalProps> = ({ isOpen, 
     }
     if (isSwiping) {
       const deltaX = e.changedTouches[0].clientX - touchStart.current.x;
-      if (deltaX < -50) handleNext();
-      else if (deltaX > 50) handlePrev();
+      if (isRtl) {
+        if (deltaX > 50) handleNext();
+        else if (deltaX < -50) handlePrev();
+      } else {
+        if (deltaX < -50) handleNext();
+        else if (deltaX > 50) handlePrev();
+      }
     }
     setIsSwiping(false);
     setSwipeOffset(0);
@@ -311,14 +391,15 @@ export const ImageLightboxModal: React.FC<ImageLightboxModalProps> = ({ isOpen, 
         <div
           className="flex h-full w-full"
           style={{
-            transform: `translateX(calc(-${currentIndex * 100}% + ${swipeOffset}px))`,
+            transform: `translateX(calc(${isRtl ? '' : '-'}${currentIndex * 100}% + ${swipeOffset}px))`,
             transition: isSwiping ? 'none' : 'transform 0.3s cubic-bezier(0.4, 0, 0.2, 1)',
             willChange: 'transform'
           }}
         >
           {activeMedia.map((m, index) => (
             <div 
-              key={index} 
+              key={index}
+              ref={currentIndex === index ? activeSlideRef : null}
               className="slide-container flex-none w-full h-full flex items-center justify-center relative p-4 lg:p-8"
             >
               <div className="relative flex items-center justify-center">
@@ -340,9 +421,11 @@ export const ImageLightboxModal: React.FC<ImageLightboxModalProps> = ({ isOpen, 
                   }}
                 >
                   <img
+                    ref={currentIndex === index ? activeImgRef : null}
                     src={m.url}
                     alt={m.caption || t('fullScaleView')}
                     loading={Math.abs(currentIndex - index) <= 1 ? "eager" : "lazy"}
+                    onLoad={currentIndex === index ? updateMinimap : undefined}
                     className="max-w-[95vw] max-h-[75vh] object-contain shadow-2xl pointer-events-none"
                     draggable={false}
                   />
@@ -391,6 +474,48 @@ export const ImageLightboxModal: React.FC<ImageLightboxModalProps> = ({ isOpen, 
                 />
               )}
             </div>
+          </div>
+        </div>
+      )}
+      {scale > 1 && minimapRect && activeMedia[currentIndex] && (
+        <div
+          onClick={(e) => e.stopPropagation()}
+          onMouseDown={(e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            minimapDragRef.current = true;
+            jumpFromMinimap(e.clientX, e.clientY, e.currentTarget);
+          }}
+          onMouseMove={(e) => {
+            if (!minimapDragRef.current) return;
+            e.stopPropagation();
+            jumpFromMinimap(e.clientX, e.clientY, e.currentTarget);
+          }}
+          onMouseUp={() => { minimapDragRef.current = false; }}
+          onMouseLeave={() => { minimapDragRef.current = false; }}
+          className="fixed bottom-6 right-6 z-50 bg-black/60 backdrop-blur-md border border-white/25 rounded-xl shadow-2xl overflow-hidden cursor-crosshair select-none animate-fade-in"
+          style={{
+            width: minimapRect.aspectRatio >= 1 ? 140 : Math.max(56, 140 * minimapRect.aspectRatio),
+            height: minimapRect.aspectRatio >= 1 ? Math.max(56, 140 / minimapRect.aspectRatio) : 140
+          }}
+        >
+          <img
+            src={activeMedia[currentIndex].url}
+            alt=""
+            className="w-full h-full object-fill opacity-75 pointer-events-none"
+            draggable={false}
+          />
+          <div
+            className="absolute border-2 border-accent bg-accent/20 shadow-[0_0_0_9999px_rgba(0,0,0,0.4)] pointer-events-none rounded-[2px]"
+            style={{
+              left: `${minimapRect.left * 100}%`,
+              top: `${minimapRect.top * 100}%`,
+              width: `${minimapRect.width * 100}%`,
+              height: `${minimapRect.height * 100}%`
+            }}
+          />
+          <div className="absolute bottom-1 right-1.5 text-[10px] font-bold text-white drop-shadow pointer-events-none">
+            {scale.toFixed(1)}×
           </div>
         </div>
       )}

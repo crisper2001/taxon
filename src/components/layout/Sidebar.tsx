@@ -18,9 +18,7 @@ interface SidebarProps {
 }
 
 export const Sidebar: React.FC<SidebarProps> = ({ isOpen, onClose, onExit, actions }) => {
-  const appContext = useAppContext();
-  const { t, triggerImport, openPreferences } = appContext;
-  const closeKey = (appContext as any).closeKey;
+  const { t, triggerImport, openPreferences, closeKey, isTestingKey, returnToBuilder } = useAppContext();
 
   const handleExit = () => {
     if (onExit) onExit();
@@ -28,9 +26,9 @@ export const Sidebar: React.FC<SidebarProps> = ({ isOpen, onClose, onExit, actio
     onClose();
   };
 
-  const defaultActions: SidebarAction[] = [
-    { icon: 'FolderOpen', label: t('openNativeKey'), onClick: triggerImport }
-  ];
+  const defaultActions: SidebarAction[] = isTestingKey
+    ? [{ icon: 'ArrowLeft', label: t('returnToBuilder' as any), onClick: returnToBuilder, iconClass: 'text-accent' }]
+    : [{ icon: 'FolderOpen', label: t('openNativeKey'), onClick: triggerImport }];
 
   const displayActions = actions || defaultActions;
 
@@ -40,7 +38,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ isOpen, onClose, onExit, actio
 
         {/* Header/Branding */}
         <div className="pb-4 pt-2 border-b border-black/5 dark:border-white/5">
-          <button onClick={handleExit} title={t('closeKey' as any)} className="flex items-center justify-center gap-3 w-full p-3 rounded-xl hover:bg-hover-bg/80 hover:backdrop-blur-md transition-all duration-300 cursor-pointer shadow-sm hover:shadow-md border border-transparent dark:border-white/10 dark:hover:border-white/20 group">
+          <button onClick={handleExit} title={t('closeKey')} className="flex items-center justify-center gap-3 w-full p-3 rounded-xl hover:bg-hover-bg/80 hover:backdrop-blur-md transition-all duration-300 cursor-pointer shadow-sm hover:shadow-md border border-transparent dark:border-white/10 dark:hover:border-white/20 group">
             <h2 className="text-2xl font-black flex items-center gap-2 text-accent tracking-tight group-hover:opacity-100">
               <img src="logo.svg" alt="Taxon Logo" className="h-6 dark:hidden" />
               <img src="logo-dark.svg" alt="Taxon Logo" className="h-6 hidden dark:block" />

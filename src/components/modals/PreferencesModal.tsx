@@ -43,22 +43,28 @@ export const PreferencesModal: React.FC<PreferencesModalProps> = ({ isOpen, onCl
 
     const tabs: Array<'general' | 'interface' | 'ai' | 'about'> = ['general', 'interface', 'ai', 'about'];
     const activeTabIndex = tabs.indexOf(activeTab);
+    const isRtl = currentPrefs.lang === 'ar' || currentPrefs.lang === 'he';
 
     const handleSwipeLeft = () => {
-        if (activeTabIndex < tabs.length - 1) {
-            setActiveTab(tabs[activeTabIndex + 1]);
+        if (isRtl) {
+            if (activeTabIndex > 0) setActiveTab(tabs[activeTabIndex - 1]);
+        } else {
+            if (activeTabIndex < tabs.length - 1) setActiveTab(tabs[activeTabIndex + 1]);
         }
     };
 
     const handleSwipeRight = () => {
-        if (activeTabIndex > 0) {
-            setActiveTab(tabs[activeTabIndex - 1]);
+        if (isRtl) {
+            if (activeTabIndex < tabs.length - 1) setActiveTab(tabs[activeTabIndex + 1]);
+        } else {
+            if (activeTabIndex > 0) setActiveTab(tabs[activeTabIndex - 1]);
         }
     };
 
     const { swipeOffset, isSwiping, handleTouchStart, handleTouchMove, handleTouchEnd, handleTouchCancel } = useSwipe(
         handleSwipeLeft, handleSwipeRight,
-        activeTabIndex === 0, activeTabIndex === tabs.length - 1
+        isRtl ? activeTabIndex === tabs.length - 1 : activeTabIndex === 0,
+        isRtl ? activeTabIndex === 0 : activeTabIndex === tabs.length - 1
     );
 
     useEffect(() => {
@@ -82,12 +88,12 @@ export const PreferencesModal: React.FC<PreferencesModalProps> = ({ isOpen, onCl
                 onTouchEnd={handleTouchEnd}
                 onTouchCancel={handleTouchCancel}
             >
-                <div className="h-[500px] max-h-[60dvh] overflow-hidden">
+                <div className="h-[520px] max-h-[60dvh] overflow-hidden">
                     <div 
                         className={`flex h-full ${isSwiping ? '' : 'transition-transform duration-300 ease-out'}`}
                         style={{
                             width: `${tabs.length * 100}%`,
-                            transform: `translateX(calc(-${activeTabIndex * (100 / tabs.length)}% + ${swipeOffset}px))`,
+                            transform: `translateX(calc(${isRtl ? '' : '-'}${activeTabIndex * (100 / tabs.length)}% + ${swipeOffset}px))`,
                             willChange: 'transform',
                             touchAction: 'pan-y'
                         }}
@@ -188,7 +194,7 @@ export const PreferencesModal: React.FC<PreferencesModalProps> = ({ isOpen, onCl
                             <div className="space-y-6">
                                 <div>
                                     <label className="flex items-center justify-between cursor-pointer p-4 border border-white/20 dark:border-white/10 rounded-2xl transition-all bg-panel-bg/50 backdrop-blur-sm shadow-sm hover:shadow-md hover:bg-hover-bg/50">
-                                        <span className="font-bold text-base tracking-tight text-text/90">{t('uiEnableAi' as any) || 'Enable AI Assistant'}</span>
+                                        <span className="font-bold text-base tracking-tight text-text/90">{t('uiEnableAi' as any) || 'Enable Spot'}</span>
                                         <input
                                             type="checkbox"
                                             checked={currentPrefs.enableAi}
@@ -254,8 +260,8 @@ export const PreferencesModal: React.FC<PreferencesModalProps> = ({ isOpen, onCl
                         <span className="text-[10px] font-bold text-center leading-none tracking-tight">{t('interface' as any) || 'Interface'}</span>
                     </button>
                     <button onClick={() => setActiveTab('ai')} className={`flex flex-col items-center gap-1 p-2 min-w-[65px] rounded-2xl transition-all duration-300 ${activeTab === 'ai' ? 'text-accent bg-accent/10 shadow-inner scale-105' : 'text-gray-500 hover:text-accent hover:bg-hover-bg/50 cursor-pointer'}`}>
-                        <Spot primaryColor="currentColor" secondaryColor="transparent" mode="head" className="w-[22px] h-[22px]" />
-                        <span className="text-[10px] font-bold text-center leading-none tracking-tight">{t('prefsAI' as any) || 'AI'}</span>
+                        <Spot primaryColor="currentColor" secondaryColor="#f8fafb" mode="head" className="w-[22px] h-[22px]" />
+                        <span className="text-[10px] font-bold text-center leading-none tracking-tight">{t('prefsAI' as any) || 'Spot'}</span>
                     </button>
                     <button onClick={() => setActiveTab('about')} className={`flex flex-col items-center gap-1 p-2 min-w-[65px] rounded-2xl transition-all duration-300 ${activeTab === 'about' ? 'text-accent bg-accent/10 shadow-inner scale-105' : 'text-gray-500 hover:text-accent hover:bg-hover-bg/50 cursor-pointer'}`}>
                         <Icon name="Info" size={22} />

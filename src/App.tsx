@@ -1,27 +1,44 @@
 import React, { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import type { KeyData, ChosenFeature, ModalState, Media, RawChatMessage, DraftKeyData, FeatureNode, DraftFeature, DraftEntity, EntityNode } from './types';
 import { LucidKeyParser } from './services';
-import { FeaturesPanel, EntitiesPanel, ChosenFeaturesPanel } from './components';
-import { AIAssistant } from './components/';
-import { ResizablePanels } from './components';
-import { EntityModal, PreferencesModal, KeyInfoModal, FeatureModal, ImageLightboxModal, ConfirmModal, SelectImportModeModal } from './components';
+import { useKeyFiltering, useResizablePanel } from './hooks';
 import { translations } from './constants';
-import { useKeyFiltering } from './hooks';
-import { useResizablePanel } from './hooks';
 import { filterEntityTree } from './utils/treeUtils';
-import { Sidebar } from './components';
-import { Header } from './components';
-import { Icon } from './components';
-import { KeyBuilder } from './components';
-import { Toast } from './components';
+import { countUniqueFeatures, findFeatureNode } from './utils/FeatureUtils';
+import { saveJsonFile } from './utils/fileUtils';
+import { revokeKeyDataMedia } from './utils/imageUtils';
+import {
+  FeaturesPanel,
+  EntitiesPanel,
+  ChosenFeaturesPanel,
+  AIAssistant,
+  ResizablePanels,
+  EntityModal,
+  PreferencesModal,
+  KeyInfoModal,
+  FeatureModal,
+  ImageLightboxModal,
+  ConfirmModal,
+  SelectImportModeModal,
+  Sidebar,
+  Header,
+  Icon,
+  KeyBuilder,
+  Toast
+} from './components';
 import { AppProvider } from './context/AppContext';
 import type { Language, Theme } from './types';
-import packageJson from '../package.json';
 
 const App: React.FC = () => {
   // --- STATE MANAGEMENT ---
   const [keyData, setKeyData] = useState<KeyData | null>(null);
   const [chosenFeatures, setChosenFeatures] = useState<Map<string, ChosenFeature>>(new Map());
+  const [isTestingKey, setIsTestingKey] = useState(false);
+  const [testKeyData, setTestKeyData] = useState<KeyData | null>(null);
+  const [testChosenFeatures, setTestChosenFeatures] = useState<Map<string, ChosenFeature>>(new Map());
+  const [testExpandedRemainingNodes, setTestExpandedRemainingNodes] = useState(new Set<string>());
+  const [testExpandedDiscardedNodes, setTestExpandedDiscardedNodes] = useState(new Set<string>());
+  const [testChatHistory, setTestChatHistory] = useState<RawChatMessage[]>([]);
   const [appMode, setAppMode] = useState<'identify' | 'build'>('identify');
   const [draftKeyData, setDraftKeyData] = useState<DraftKeyData | undefined>(undefined);
   const [isHome, setIsHome] = useState(true);
@@ -50,6 +67,34 @@ const App: React.FC = () => {
   const toastIdCounter = useRef(0);
   const prevDiscardedCountRef = useRef(0);
   const isFeatureUpdateRef = useRef(false);
+  const keyDataRef = useRef<KeyData | null>(null);
+  const testKeyDataRef = useRef<KeyData | null>(null);
+
+  const replaceKeyData = useCallback((next: KeyData | null) => {
+    if (keyDataRef.current && keyDataRef.current !== next) {
+      revokeKeyDataMedia(keyDataRef.current);
+    }
+    keyDataRef.current = next;
+    setKeyData(next);
+  }, []);
+
+  const replaceTestKeyData = useCallback((next: KeyData | null) => {
+    if (testKeyDataRef.current && testKeyDataRef.current !== next) {
+      revokeKeyDataMedia(testKeyDataRef.current);
+    }
+    testKeyDataRef.current = next;
+    setTestKeyData(next);
+  }, []);
+
+  const activeKeyData = isTestingKey ? testKeyData : keyData;
+  const activeChosenFeatures = isTestingKey ? testChosenFeatures : chosenFeatures;
+  const setActiveChosenFeatures = isTestingKey ? setTestChosenFeatures : setChosenFeatures;
+  const activeExpandedRemainingNodes = isTestingKey ? testExpandedRemainingNodes : expandedRemainingNodes;
+  const setActiveExpandedRemainingNodes = isTestingKey ? setTestExpandedRemainingNodes : setExpandedRemainingNodes;
+  const activeExpandedDiscardedNodes = isTestingKey ? testExpandedDiscardedNodes : expandedDiscardedNodes;
+  const setActiveExpandedDiscardedNodes = isTestingKey ? setTestExpandedDiscardedNodes : setExpandedDiscardedNodes;
+  const activeIdentifyChatHistory = isTestingKey ? testChatHistory : identifyChatHistory;
+  const setActiveIdentifyChatHistory = isTestingKey ? setTestChatHistory : setIdentifyChatHistory;
 
   // AI Panel Resizing State
   const MIN_AI_PANEL_WIDTH = 350;
@@ -72,32 +117,22 @@ const App: React.FC = () => {
   }>({ history: [], historyIndex: 0, savedHistoryIndex: 0 });
   const [isGlobalDragging, setIsGlobalDragging] = useState(false);
   // --- DERIVED STATE & MEMOS ---
-  const { directMatches, indirectMatches, discardedEntityIds, directlyDiscarded, uncertainMatchIds, misinterpretedMatchIds } = useKeyFiltering(keyData, chosenFeatures, allowMisinterpretations, allowUncertainties);
+  const { directMatches, indirectMatches, discardedEntityIds, directlyDiscarded, uncertainMatchIds, misinterpretedMatchIds } = useKeyFiltering(activeKeyData, activeChosenFeatures, allowMisinterpretations, allowUncertainties);
 
   const remainingTree = useMemo(() => {
-    if (!keyData) return [];
-    return filterEntityTree(keyData.entityTree, new Set([...directMatches, ...indirectMatches]), directMatches);
-  }, [keyData, directMatches, indirectMatches]);
+    if (!activeKeyData) return [];
+    return filterEntityTree(activeKeyData.entityTree, new Set([...directMatches, ...indirectMatches]), directMatches);
+  }, [activeKeyData, directMatches, indirectMatches]);
 
   const discardedTree = useMemo(() => {
-    if (!keyData) return [];
-    return filterEntityTree(keyData.entityTree, discardedEntityIds, new Set(), directlyDiscarded);
-  }, [keyData, discardedEntityIds, directlyDiscarded]);
+    if (!activeKeyData) return [];
+    return filterEntityTree(activeKeyData.entityTree, discardedEntityIds, new Set(), directlyDiscarded);
+  }, [activeKeyData, discardedEntityIds, directlyDiscarded]);
 
   const chosenFeatureCount = useMemo(() => {
-    if (!keyData) return 0;
-    const uniqueFeatures = new Set<string>();
-    for (const id of chosenFeatures.keys()) {
-      const feature = keyData.allFeatures.get(id);
-      if (!feature) continue;
-      if (feature.isState && feature.parentName) {
-        uniqueFeatures.add(feature.parentName);
-      } else {
-        uniqueFeatures.add(feature.id);
-      }
-    }
-    return uniqueFeatures.size;
-  }, [chosenFeatures, keyData]);
+    if (!activeKeyData) return 0;
+    return countUniqueFeatures(activeChosenFeatures, activeKeyData.allFeatures);
+  }, [activeChosenFeatures, activeKeyData]);
 
   // --- EFFECTS ---
   useEffect(() => {
@@ -105,11 +140,12 @@ const App: React.FC = () => {
     if (savedLang && Object.keys(translations).includes(savedLang)) {
       setLang(savedLang);
     } else {
-      const browserLangCode = navigator.language.split('-')[0] as keyof typeof translations;
-      if (browserLangCode === 'pt-br') { // Special case for pt-br
-        setLang('pt-br');
-      } else if (Object.keys(translations).includes(browserLangCode)) {
-        setLang(browserLangCode as Language);
+      const browserLang = navigator.language.toLowerCase();
+      const browserLangBase = browserLang.split('-')[0];
+      if (Object.keys(translations).includes(browserLang)) {
+        setLang(browserLang as Language);
+      } else if (Object.keys(translations).includes(browserLangBase)) {
+        setLang(browserLangBase as Language);
       } else {
         setLang('en');
       }
@@ -257,6 +293,17 @@ const App: React.FC = () => {
     setExpandedDiscardedNodes(new Set());
   };
 
+  const resetActiveKey = () => {
+    setActiveChosenFeatures(new Map());
+    setActiveExpandedRemainingNodes(new Set());
+    setActiveExpandedDiscardedNodes(new Set());
+  };
+
+  const returnToBuilder = useCallback(() => {
+    setIsTestingKey(false);
+    setAppMode('build');
+  }, []);
+
   const handleDraftChange = useCallback((draft: DraftKeyData) => {
     currentDraftRef.current = draft;
   }, []);
@@ -269,7 +316,7 @@ const App: React.FC = () => {
   }, [showToasts]);
 
   useEffect(() => {
-    if (!keyData) {
+    if (!activeKeyData) {
       prevDiscardedCountRef.current = 0;
       isFeatureUpdateRef.current = false;
       return;
@@ -289,20 +336,20 @@ const App: React.FC = () => {
     }
 
     prevDiscardedCountRef.current = discardedEntityIds.size;
-  }, [discardedEntityIds, keyData, addToast, t, directMatches.size]);
+  }, [discardedEntityIds, activeKeyData, addToast, t, directMatches.size]);
 
   const handleCloseToast = useCallback((id: string) => {
     setToasts(prev => prev.filter(t => t.id !== id));
   }, []);
 
   const handleReset = useCallback(() => {
-    if (keyData) {
+    if (activeKeyData) {
       setModalState({ type: 'confirmClear' });
     }
-  }, [keyData]);
+  }, [activeKeyData]);
 
   const executeReset = () => {
-    resetKey();
+    resetActiveKey();
     addToast(t('featuresCleared'));
   };
 
@@ -393,45 +440,13 @@ const App: React.FC = () => {
     };
 
     const fileName = `${(keyToConvert.keyTitle || 'key').replace(/[^a-z0-9]/gi, '_').toLowerCase()}.json`;
-    const jsonString = JSON.stringify(draft, null, 2);
-
-    let saved = false;
-    if ('showSaveFilePicker' in window) {
-      try {
-        const handle = await (window as any).showSaveFilePicker({
-          suggestedName: fileName,
-          types: [{ description: 'JSON File', accept: { 'application/json': ['.json'] } }],
-        });
-        const writable = await handle.createWritable();
-        await writable.write(jsonString);
-        await writable.close();
-        saved = true;
-        return true;
-      } catch (err: any) {
-        if (err.name === 'AbortError') return false; // User cancelled the save dialog
-        console.error('File picker failed, falling back:', err);
-      }
-    }
-
-    if (!saved) {
-      const blob = new Blob([jsonString], { type: 'application/json' });
-      const url = URL.createObjectURL(blob);
-      const downloadAnchorNode = document.createElement('a');
-      downloadAnchorNode.href = url;
-      downloadAnchorNode.download = fileName;
-      document.body.appendChild(downloadAnchorNode);
-      downloadAnchorNode.click();
-      downloadAnchorNode.remove();
-      setTimeout(() => URL.revokeObjectURL(url), 1000);
-      return true;
-    }
-    return false;
+    return saveJsonFile(fileName, draft);
   }, []);
 
   const exportLoadedKeyToNative = useCallback(async () => {
-    if (!keyData) return;
-    await convertAndSaveKey(keyData);
-  }, [keyData, convertAndSaveKey]);
+    if (!activeKeyData) return;
+    await convertAndSaveKey(activeKeyData);
+  }, [activeKeyData, convertAndSaveKey]);
 
   const processZipFile = async (file: File, targetMode: 'identify' | 'build') => {
     if (targetMode === 'build') {
@@ -440,7 +455,7 @@ const App: React.FC = () => {
     }
     setIsLoading(true);
     setError(null);
-    setKeyData(null);
+    replaceKeyData(null);
     resetKey();
     setIdentifyChatHistory([]);
 
@@ -450,11 +465,13 @@ const App: React.FC = () => {
       if (targetMode === 'identify') {
         const saved = await convertAndSaveKey(data);
         if (!saved) {
+          revokeKeyDataMedia(data);
           addToast(t('canceled' as any));
           return;
         }
       }
-      setKeyData(data);
+      replaceKeyData(data);
+      setIsTestingKey(false);
       setAppMode(targetMode);
       setIsHome(false);
       setSidebarOpen(false);
@@ -480,9 +497,10 @@ const App: React.FC = () => {
           const parser = new LucidKeyParser();
           const loadedKeyData = parser.processDraftKey(data);
 
-          setKeyData(loadedKeyData);
+          replaceKeyData(loadedKeyData);
           resetKey();
           setIdentifyChatHistory([]);
+          setIsTestingKey(false);
         } else {
           setDraftKeyData(data);
           builderStateRef.current = { history: [data], historyIndex: 0, savedHistoryIndex: 0 };
@@ -559,7 +577,7 @@ const App: React.FC = () => {
     const name = file.name.toLowerCase();
     if (isHome) {
       if (name.endsWith('.json')) {
-        setModalState({ type: 'selectImportMode' as any, pendingFile: file });
+        setModalState({ type: 'selectImportMode', pendingFile: file });
       } else if (name.endsWith('.zip') || name.endsWith('.lk4') || name.endsWith('.lk5')) {
         processZipFile(file, 'identify');
       } else {
@@ -578,26 +596,16 @@ const App: React.FC = () => {
 
   const updateFeature = useCallback((id: string, value: string | boolean | number, isNumeric = false, parentId?: string) => {
     isFeatureUpdateRef.current = true;
-    setChosenFeatures(prevMap => {
+    setActiveChosenFeatures(prevMap => {
       const newMap = new Map(prevMap);
 
       // Handle state features (booleans from checkboxes)
       if (!isNumeric) {
         if (value) {
-          if (parentId && keyData) {
-            const parentFeature = keyData.allFeatures.get(parentId);
+          if (parentId && activeKeyData) {
+            const parentFeature = activeKeyData.allFeatures.get(parentId);
             if (parentFeature?.matchType === 'SINGLE') {
-              const findNode = (nodes: FeatureNode[], fid: string): FeatureNode | null => {
-                for (const n of nodes) {
-                  if (n.id === fid) return n;
-                  if (n.children) {
-                    const found = findNode(n.children, fid);
-                    if (found) return found;
-                  }
-                }
-                return null;
-              };
-              const pNode = findNode(keyData.featureTree, parentId);
+              const pNode = findFeatureNode(activeKeyData.featureTree, parentId);
               if (pNode && pNode.children) {
                 for (const child of pNode.children) {
                   if (child.id !== id) {
@@ -624,7 +632,7 @@ const App: React.FC = () => {
 
       return newMap;
     });
-  }, [keyData]);
+  }, [activeKeyData, setActiveChosenFeatures]);
 
   const handlePreferenceChange = (key: 'lang' | 'theme' | 'geminiApiKey' | 'showToasts' | 'enableAi' | 'enableAnimations' | 'allowMisinterpretations' | 'allowUncertainties', value: string | boolean) => {
     if (key === 'lang') {
@@ -658,7 +666,7 @@ const App: React.FC = () => {
   };
 
   const handleModalClose = useCallback(() => {
-    if ((modalState.type === 'lightbox' || (modalState.type as any) === 'confirmClearData') && underlyingModalState) {
+    if ((modalState.type === 'lightbox' || modalState.type === 'confirmClearData') && underlyingModalState) {
       setModalState(underlyingModalState);
       setUnderlyingModalState(null);
     } else {
@@ -682,7 +690,7 @@ const App: React.FC = () => {
 
   const statusText = isLoading ? t('processing') :
     error ? `${t('error')}: ${error}` :
-      keyData ? keyData.keyTitle : t('loadKeyPrompt');
+      activeKeyData ? activeKeyData.keyTitle : t('loadKeyPrompt');
 
   const activeOrUnderlying = underlyingModalState || modalState;
 
@@ -711,7 +719,7 @@ const App: React.FC = () => {
 
   // --- CONTEXT VALUE ---
   const contextValue = useMemo(() => ({
-    keyData,
+    keyData: activeKeyData,
     t,
     isLoading,
     error,
@@ -719,15 +727,17 @@ const App: React.FC = () => {
     lang, setLang,
     theme, setTheme,
     appMode, setAppMode,
+    isTestingKey,
     geminiApiKey, setGeminiApiKey,
     isAiPanelVisible, setAiPanelVisible,
     triggerImport: () => combinedFileInputRef.current?.click(),
     triggerOpenNativeKey: () => combinedFileInputRef.current?.click(),
     triggerOpenNativeJson: () => jsonFileInputRef.current?.click(),
     exportLoadedKeyToNative,
+    returnToBuilder,
     resetKey: handleReset,
     openPreferences: () => setModalState({ type: 'preferences' }),
-    openKeyInfo: () => keyData && setModalState({ type: 'keyInfo' }),
+    openKeyInfo: () => activeKeyData && setModalState({ type: 'keyInfo' }),
     closeKey: () => {
       setIsHome(true);
     },
@@ -737,8 +747,8 @@ const App: React.FC = () => {
     allowUncertainties, setAllowUncertainties,
     addToast,
   }), [
-    keyData, t, isLoading, error, statusText, lang, theme, appMode, geminiApiKey,
-    isAiPanelVisible, exportLoadedKeyToNative, handleReset, enableAi, enableAnimations,
+    activeKeyData, t, isLoading, error, statusText, lang, theme, appMode, isTestingKey, geminiApiKey,
+    isAiPanelVisible, exportLoadedKeyToNative, returnToBuilder, handleReset, enableAi, enableAnimations,
     allowMisinterpretations, allowUncertainties, addToast
   ]);
 
@@ -778,15 +788,15 @@ const App: React.FC = () => {
         <EntityModal
           isOpen={modalState.type === 'entity' || underlyingModalState?.type === 'entity'}
           onClose={handleModalClose}
-          entityId={(activeOrUnderlying as any).entityId}
-          keyData={keyData}
+          entityId={activeOrUnderlying.type === 'entity' ? activeOrUnderlying.entityId : ''}
+          keyData={activeKeyData}
           t={t}
           onImageClick={handleOpenLightbox}
         />
-        <PreferencesModal isOpen={modalState.type === 'preferences' || underlyingModalState?.type === 'preferences'} onClose={() => setModalState({ type: 'none' })} currentPrefs={{ lang, theme, geminiApiKey, showToasts, enableAi, enableAnimations, allowMisinterpretations, allowUncertainties }} onPreferenceChange={handlePreferenceChange} t={t} availableLanguages={Object.keys(translations) as Language[]} onClearData={() => { setUnderlyingModalState(modalState); setModalState({ type: 'confirmClearData' as any }); }} />
-        <KeyInfoModal isOpen={modalState.type === 'keyInfo' || underlyingModalState?.type === 'keyInfo'} onClose={() => setModalState({ type: 'none' })} keyData={keyData} t={t} />
-        <FeatureModal isOpen={modalState.type === 'feature' || underlyingModalState?.type === 'feature'} onClose={handleModalClose} featureId={(activeOrUnderlying as any).featureId} keyData={keyData} t={t} onImageClick={handleOpenLightbox} />
-        <ImageLightboxModal isOpen={modalState.type === 'lightbox'} onClose={handleModalClose} media={(modalState as any).media} startIndex={(modalState as any).startIndex ?? 0} />
+        <PreferencesModal isOpen={modalState.type === 'preferences' || underlyingModalState?.type === 'preferences'} onClose={() => setModalState({ type: 'none' })} currentPrefs={{ lang, theme, geminiApiKey, showToasts, enableAi, enableAnimations, allowMisinterpretations, allowUncertainties }} onPreferenceChange={handlePreferenceChange} t={t} availableLanguages={Object.keys(translations) as Language[]} onClearData={() => { setUnderlyingModalState(modalState); setModalState({ type: 'confirmClearData' }); }} />
+        <KeyInfoModal isOpen={modalState.type === 'keyInfo' || underlyingModalState?.type === 'keyInfo'} onClose={() => setModalState({ type: 'none' })} keyData={activeKeyData} t={t} />
+        <FeatureModal isOpen={modalState.type === 'feature' || underlyingModalState?.type === 'feature'} onClose={handleModalClose} featureId={activeOrUnderlying.type === 'feature' ? activeOrUnderlying.featureId : ''} keyData={activeKeyData} t={t} onImageClick={handleOpenLightbox} />
+        <ImageLightboxModal isOpen={modalState.type === 'lightbox'} onClose={handleModalClose} media={modalState.type === 'lightbox' ? modalState.media : null} startIndex={modalState.type === 'lightbox' ? modalState.startIndex : 0} />
 
         <ConfirmModal
           isOpen={modalState.type === 'confirmClear' || underlyingModalState?.type === 'confirmClear'}
@@ -805,7 +815,7 @@ const App: React.FC = () => {
         />
 
         <ConfirmModal
-          isOpen={(modalState.type as any) === 'confirmClearData' || (underlyingModalState?.type as any) === 'confirmClearData'}
+          isOpen={modalState.type === 'confirmClearData' || underlyingModalState?.type === 'confirmClearData'}
           onClose={handleModalClose}
           onConfirm={() => { localStorage.clear(); window.location.replace(window.location.href); }}
           title={t('clearLocalData' as any)}
@@ -823,9 +833,9 @@ const App: React.FC = () => {
         <SelectImportModeModal
           isOpen={modalState.type === 'selectImportMode'}
           onClose={handleModalClose}
-          file={(modalState as any).pendingFile}
+          file={modalState.type === 'selectImportMode' ? modalState.pendingFile : undefined}
           onSelectMode={async (mode) => {
-            const file = (modalState as any).pendingFile;
+            const file = modalState.type === 'selectImportMode' ? modalState.pendingFile : undefined;
             if (file) {
               if (file.name.toLowerCase().endsWith('.json')) {
                 await processJsonFile(file, mode);
@@ -876,10 +886,10 @@ const App: React.FC = () => {
           <div className="page-content grow flex flex-col h-full min-w-0 min-h-0 overflow-hidden relative">
 
             {/* --- Background Layer (Identify or Build) --- */}
-            {(!isLoading && !error && (keyData || appMode === 'build')) && (
+            {(!isLoading && !error && (activeKeyData || appMode === 'build')) && (
               <div className={`absolute inset-0 flex flex-col bg-bg transition-all duration-500 ease-in-out z-10 ${isHome ? 'scale-[0.97] opacity-0 pointer-events-none' : 'scale-100 opacity-100'}`}>
 
-                {appMode === 'identify' && keyData && (
+                {appMode === 'identify' && activeKeyData && (
                   <Header isSidebarOpen={isSidebarOpen} setSidebarOpen={setSidebarOpen} />
                 )}
 
@@ -896,16 +906,19 @@ const App: React.FC = () => {
                       onTestKey={(draft) => {
                         const parser = new LucidKeyParser();
                         const loadedKeyData = parser.processDraftKey(draft);
-                        setKeyData(loadedKeyData);
-                        resetKey();
-                        setIdentifyChatHistory([]);
+                        replaceTestKeyData(loadedKeyData);
+                        setTestChosenFeatures(new Map());
+                        setTestExpandedRemainingNodes(new Set());
+                        setTestExpandedDiscardedNodes(new Set());
+                        setTestChatHistory([]);
                         setDraftKeyData(draft);
+                        setIsTestingKey(true);
                         setAppMode('identify');
                       }}
                       onNewKey={() => setBuildChatHistory([])}
                     />
                   </div>
-                ) : keyData ? (
+                ) : activeKeyData ? (
                   <div className="flex flex-col grow min-h-0 relative z-10 w-full animate-screen-in" style={{ willChange: 'auto' }}>
                     <ResizablePanels
                       bottomBarItems={[
@@ -915,7 +928,7 @@ const App: React.FC = () => {
                         { id: 'discarded', icon: 'ListX', label: t('entitiesDiscarded'), count: discardedEntityIds.size }
                       ]}
                     >
-                      <FeaturesPanel keyData={keyData} chosenFeatures={chosenFeatures} onFeatureChange={updateFeature} onImageClick={handleFeatureClick} t={t} />
+                      <FeaturesPanel keyData={activeKeyData} chosenFeatures={activeChosenFeatures} onFeatureChange={updateFeature} onImageClick={handleFeatureClick} t={t} />
                       <EntitiesPanel
                         title={t('entitiesRemaining')}
                         icon="ListCheck"
@@ -925,11 +938,11 @@ const App: React.FC = () => {
                         indirectMatches={indirectMatches}
                         uncertainMatchIds={uncertainMatchIds}
                         misinterpretedMatchIds={misinterpretedMatchIds}
-                        mediaMap={keyData.entityMedia} onEntityClick={handleEntityClick}
+                        mediaMap={activeKeyData.entityMedia} onEntityClick={handleEntityClick}
                         t={t}
-                        expandedNodes={expandedRemainingNodes}
-                        setExpandedNodes={setExpandedRemainingNodes} />
-                      <ChosenFeaturesPanel chosenFeatures={chosenFeatures} keyData={keyData} onFeatureChange={updateFeature} onImageClick={handleFeatureClick} t={t} />
+                        expandedNodes={activeExpandedRemainingNodes}
+                        setExpandedNodes={setActiveExpandedRemainingNodes} />
+                      <ChosenFeaturesPanel chosenFeatures={activeChosenFeatures} keyData={activeKeyData} onFeatureChange={updateFeature} onImageClick={handleFeatureClick} t={t} />
                       <EntitiesPanel
                         title={t('entitiesDiscarded')}
                         directMatches={new Set()}
@@ -938,10 +951,10 @@ const App: React.FC = () => {
                         misinterpretedMatchIds={new Set()}
                         count={discardedEntityIds.size}
                         icon="ListX" entityTree={discardedTree}
-                        mediaMap={keyData.entityMedia} onEntityClick={handleEntityClick}
+                        mediaMap={activeKeyData.entityMedia} onEntityClick={handleEntityClick}
                         t={t}
-                        expandedNodes={expandedDiscardedNodes}
-                        setExpandedNodes={setExpandedDiscardedNodes} />
+                        expandedNodes={activeExpandedDiscardedNodes}
+                        setExpandedNodes={setActiveExpandedDiscardedNodes} />
                     </ResizablePanels>
                   </div>
                 ) : null}
@@ -974,6 +987,7 @@ const App: React.FC = () => {
                   <div className="flex flex-col md:flex-row gap-6 w-full max-w-2xl mb-8">
                     <HomeButton
                       onClick={() => {
+                        setIsTestingKey(false);
                         setAppMode('identify');
                         if (keyData) {
                           setIsHome(false);
@@ -1045,14 +1059,14 @@ const App: React.FC = () => {
                   <AIAssistant
                     isVisible={isAiPanelVisible}
                     onClose={() => setAiPanelVisible(false)}
-                    keyData={keyData}
+                    keyData={activeKeyData}
                     onEntityClick={handleEntityClick}
                     onImageClick={(url) => handleOpenLightbox([{ url }], 0)}
                     t={t}
                     lang={lang}
-                    chatHistory={appMode === 'identify' ? identifyChatHistory : buildChatHistory}
+                    chatHistory={appMode === 'identify' ? activeIdentifyChatHistory : buildChatHistory}
                     geminiApiKey={geminiApiKey}
-                    setChatHistory={appMode === 'identify' ? setIdentifyChatHistory : setBuildChatHistory}
+                    setChatHistory={appMode === 'identify' ? setActiveIdentifyChatHistory : setBuildChatHistory}
                     appMode={appMode}
                     getCurrentDraft={() => currentDraftRef.current}
                   />

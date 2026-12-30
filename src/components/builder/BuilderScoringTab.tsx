@@ -2,8 +2,10 @@ import React, { useState, useRef, useCallback, useMemo, useEffect } from 'react'
 import { createPortal } from 'react-dom';
 import { Icon } from '../common/Icon';
 import type { DraftKeyData } from '../../types';
-import { CustomSelect } from '../common';
 import { Modal, ConfirmModal } from '../modals';
+import { useAutoHideFooter } from '../../hooks';
+import { getDefaultStateValues } from '../../utils/builderUtils';
+import { formatUnitSymbol } from '../../utils/FeatureUtils';
 
 const flattenHierarchy = <T extends { id: string, parentId?: string }>(items: T[]): { item: T, depth: number }[] => {
   const result: { item: T, depth: number }[] = [];
@@ -44,23 +46,7 @@ export const BuilderScoringTab: React.FC<BuilderScoringTabProps> = React.memo(({
   const lastEditingNumeric = useRef<{ entityId: string, featureId: string, min: string, max: string } | null>(null);
   if (editingNumeric) lastEditingNumeric.current = editingNumeric;
   const currentEditingNumeric = editingNumeric || lastEditingNumeric.current;
-  const [isFooterVisible, setIsFooterVisible] = useState(false);
-  const hideTimeoutRef = useRef<NodeJS.Timeout | null>(null);
-
-  const showFooter = useCallback(() => {
-    if (hideTimeoutRef.current) clearTimeout(hideTimeoutRef.current);
-    setIsFooterVisible(true);
-  }, []);
-
-  const hideFooter = useCallback(() => {
-    hideTimeoutRef.current = setTimeout(() => {
-      setIsFooterVisible(false);
-    }, 300);
-  }, []);
-
-  useEffect(() => {
-    return () => { if (hideTimeoutRef.current) clearTimeout(hideTimeoutRef.current); };
-  }, []);
+  const { isFooterVisible, showFooter, hideFooter } = useAutoHideFooter();
 
   const tableRef = useRef<HTMLTableElement>(null);
   const lastHighlighted = useRef<HTMLElement[]>([]);
@@ -123,11 +109,29 @@ export const BuilderScoringTab: React.FC<BuilderScoringTabProps> = React.memo(({
     }
   }, [currentMatchIndex, matches]);
 
+  const defaultStateValues = useMemo(() => getDefaultStateValues(t), [t]);
+  const scrollRafRef = useRef<number | null>(null);
+  const pendingScrollRef = useRef<{ top: number; left: number } | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (scrollRafRef.current !== null) cancelAnimationFrame(scrollRafRef.current);
+    };
+  }, []);
+
   const handleScroll = useCallback((e: React.UIEvent<HTMLDivElement>) => {
-    setScrollPos({
+    pendingScrollRef.current = {
       top: e.currentTarget.scrollTop,
       left: e.currentTarget.scrollLeft
-    });
+    };
+    if (scrollRafRef.current === null) {
+      scrollRafRef.current = requestAnimationFrame(() => {
+        scrollRafRef.current = null;
+        if (pendingScrollRef.current) {
+          setScrollPos(pendingScrollRef.current);
+        }
+      });
+    }
   }, []);
 
   const clearHighlight = useCallback(() => {
@@ -198,14 +202,6 @@ export const BuilderScoringTab: React.FC<BuilderScoringTabProps> = React.memo(({
     setIsClearMatrixModalOpen(false);
   }, [updateDraftKey]);
 
-  const getDefaultStateValues = (t: any) => [
-    { id: '1', name: t('kbScoreCommon') || 'Common' },
-    { id: '2', name: t('kbScoreRare') || 'Rare' },
-    { id: '3', name: t('scoreUncertain') || 'Uncertain' },
-    { id: '4', name: t('scoreCommonMisinterpret') || 'Common (misinterpreted)' },
-    { id: '5', name: t('scoreRareMisinterpret') || 'Rare (misinterpreted)' }
-  ];
-
   const renderScoreSymbol = (v: any) => {
     const isDefault = ['1', '2', '3', '4', '5'].includes(v.id);
     const getSymbolBg = (id: string) => {
@@ -237,14 +233,6 @@ export const BuilderScoringTab: React.FC<BuilderScoringTabProps> = React.memo(({
         </div>
       );
     }
-  };
-
-  const getUnitSymbol = (base_unit?: string, unit_prefix?: string) => {
-    const UNIT_PREFIX_MAP: Record<string, string> = { 'kilo': 'k', 'hecto': 'h', 'deca': 'da', 'deci': 'd', 'centi': 'c', 'milli': 'm', 'micro': 'µ', 'none': '' };
-    const BASE_UNIT_MAP: Record<string, string> = { 'metre': 'm', 'square metre': 'm²', 'cubic metre': 'm³', 'litre': 'l', 'degrees celcius': '°C', 'degrees planar': '°', 'none': '' };
-    const prefix = UNIT_PREFIX_MAP[unit_prefix || 'none'] || '';
-    const base = BASE_UNIT_MAP[base_unit || 'none'] || '';
-    return prefix + base;
   };
 
   const cycleScore = (entityId: string, stateId: string, currentVal: string, vals: any[]) => {
@@ -290,7 +278,7 @@ export const BuilderScoringTab: React.FC<BuilderScoringTabProps> = React.memo(({
       onMouseEnter={showFooter}
       onMouseLeave={hideFooter}
     >
-      <div className="p-4 border-b border-white/10 dark:border-white/5 flex items-center justify-between bg-header-bg/85 backdrop-blur-md shadow-sm shrink-0 md:rounded-tl-3xl z-50 gap-4">
+      <div className="p-4 border-b border-white/10 dark:border-white/5 flex items-center justify-between bg-header-bg shadow-sm shrink-0 md:rounded-tl-3xl z-50 gap-4">
         <div className="panel-title font-bold flex-1 min-w-0 flex items-center gap-2 whitespace-nowrap tracking-tight pr-2">
           <Icon name="Target" size={24} className="shrink-0 text-accent" />
           <span className="truncate min-w-0 text-lg text-accent bg-transparent" title={t('kbScoring')}>
@@ -299,7 +287,7 @@ export const BuilderScoringTab: React.FC<BuilderScoringTabProps> = React.memo(({
         </div>
         <div className="flex items-center gap-2 shrink-0">
           <div
-            className={`search-container group flex items-center gap-1 py-1.5 px-3 rounded-full relative transition-all duration-300 focus-within:bg-bg/80 focus-within:shadow-inner focus-within:backdrop-blur-md border border-transparent focus-within:border-white/10 cursor-text shrink-0 ${matches.length > 0 || searchTerm ? 'bg-bg/80 shadow-inner backdrop-blur-md border-white/10' : 'hover:bg-bg/50 cursor-pointer'}`}
+            className={`search-container group flex items-center gap-1 py-1.5 rounded-full relative transition-all duration-300 ease-in-out overflow-hidden shrink-0 border ${matches.length > 0 || searchTerm ? 'w-56 px-3 bg-bg shadow-inner border-white/10 cursor-text' : 'w-11 px-2.5 border-transparent hover:w-56 hover:px-3 hover:bg-bg/70 focus-within:w-56 focus-within:px-3 focus-within:bg-bg focus-within:shadow-inner focus-within:border-white/10 cursor-pointer focus-within:cursor-text'}`}
             onClick={() => searchInputRef.current?.focus()}
           >
             <Icon name="Search" className="shrink-0 text-gray-500" />
@@ -309,7 +297,7 @@ export const BuilderScoringTab: React.FC<BuilderScoringTabProps> = React.memo(({
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
               placeholder={t('search')}
-              className={`transition-all duration-300 ease-in-out border-none bg-transparent outline-none text-sm p-0 ${matches.length > 0 || searchTerm ? 'w-24 opacity-100' : 'w-0 opacity-0 group-hover:w-32 group-hover:opacity-100 focus:w-32 focus:opacity-100'}`}
+              className={`flex-1 min-w-0 transition-opacity duration-200 border-none bg-transparent outline-none text-sm p-0 ${matches.length > 0 || searchTerm ? 'opacity-100' : 'opacity-0 pointer-events-none group-hover:opacity-100 group-hover:pointer-events-auto focus:opacity-100 focus:pointer-events-auto'}`}
             />
             {searchTerm && (
               <button type="button" onClick={(e) => { e.stopPropagation(); setSearchTerm(''); searchInputRef.current?.focus(); }} className="p-0.5 hover:bg-accent/20 rounded cursor-pointer flex items-center justify-center text-gray-500 hover:text-accent transition-colors shrink-0" title={t('clearSearch')}>
@@ -317,7 +305,7 @@ export const BuilderScoringTab: React.FC<BuilderScoringTabProps> = React.memo(({
               </button>
             )}
             {matches.length > 0 && (
-              <div className="flex items-center gap-0.5 transition-opacity opacity-100 text-accent">
+              <div className="flex items-center gap-0.5 transition-opacity opacity-100 text-accent shrink-0">
                 <span className="text-xs font-medium whitespace-nowrap px-1">{currentMatchIndex + 1} / {matches.length}</span>
                 <button type="button" onClick={(e) => { e.stopPropagation(); setCurrentMatchIndex(prev => prev > 0 ? prev - 1 : matches.length - 1); }} className="p-0.5 hover:bg-accent/20 rounded cursor-pointer flex items-center justify-center" title={t('prevMatch')}><Icon name="ChevronUp" size={14} /></button>
                 <button type="button" onClick={(e) => { e.stopPropagation(); setCurrentMatchIndex(prev => prev < matches.length - 1 ? prev + 1 : 0); }} className="p-0.5 hover:bg-accent/20 rounded cursor-pointer flex items-center justify-center" title={t('nextMatch')}><Icon name="ChevronDown" size={14} /></button>
@@ -384,7 +372,7 @@ export const BuilderScoringTab: React.FC<BuilderScoringTabProps> = React.memo(({
                           (() => {
                             const score = e.scores[f.id] as { min: number, max: number } | undefined;
                             const hasScore = score !== undefined && score.min !== undefined && score.max !== undefined;
-                            const unitSym = getUnitSymbol(f.base_unit, f.unit_prefix);
+                            const unitSym = formatUnitSymbol(f.base_unit, f.unit_prefix);
                             const tooltip = hasScore ? `${score.min} - ${score.max}${unitSym ? ` ${unitSym}` : ''}` : undefined;
                             return (
                               <div className="flex items-center justify-center w-full h-full min-h-[32px]">
@@ -421,7 +409,7 @@ export const BuilderScoringTab: React.FC<BuilderScoringTabProps> = React.memo(({
                       <td key={`${e.id}-${s.id}`} className="p-2 border-b border-r border-border align-middle w-[1%] whitespace-nowrap">
                         {(() => {
                           const scoreVal = e.scores[s.id] as string;
-                          const vals = (s as any).values || getDefaultStateValues(t);
+                          const vals = (s as any).values || defaultStateValues;
                           const selectedVal = vals.find((v: any) => v.id === scoreVal);
                           return (
                             <div className="flex items-center justify-center w-full h-full min-h-[32px]" title={selectedVal?.name}>
@@ -471,7 +459,7 @@ export const BuilderScoringTab: React.FC<BuilderScoringTabProps> = React.memo(({
         {currentEditingNumeric && (() => {
           const feature = displayDraft.features.find(x => x.id === currentEditingNumeric.featureId);
           const entity = displayDraft.entities.find(x => x.id === currentEditingNumeric.entityId);
-          const unitSym = feature ? getUnitSymbol(feature.base_unit, feature.unit_prefix) : '';
+          const unitSym = feature ? formatUnitSymbol(feature.base_unit, feature.unit_prefix) : '';
           return (
             <div className="p-6 flex flex-col gap-4">
               <div className="text-base mb-2">

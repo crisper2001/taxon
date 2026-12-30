@@ -1,9 +1,6 @@
 import React, { createContext, useContext } from 'react';
-import type { KeyData } from '../types';
+import type { KeyData, Language, Theme } from '../types';
 import { translations } from '../constants';
-
-type Language = keyof typeof translations;
-type Theme = 'light' | 'dark';
 
 interface AppContextProps {
   // State
@@ -15,6 +12,7 @@ interface AppContextProps {
   lang: Language;
   theme: Theme;
   appMode: 'identify' | 'build';
+  isTestingKey: boolean;
   geminiApiKey: string;
   isAiPanelVisible: boolean;
   enableAi: boolean;
@@ -37,6 +35,7 @@ interface AppContextProps {
   triggerOpenNativeKey: () => void;
   triggerOpenNativeJson: () => void;
   exportLoadedKeyToNative: () => void;
+  returnToBuilder: () => void;
   resetKey: () => void;
   openPreferences: () => void;
   openKeyInfo: () => void;

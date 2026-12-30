@@ -394,7 +394,7 @@ export const ChatMessageBubble = React.memo<ChatMessageBubbleProps>(({
                           {(se.clear_scores || se.action === 'clear_scores') && (
                             <div className="flex items-center gap-1 mt-1.5 text-[10px] text-red-500 dark:text-red-400 font-bold bg-red-500/10 w-fit px-1.5 py-0.5 rounded-md">
                               <Icon name="Eraser" size={10} />
-                              <span>{t('clearScores' as any) || 'Clear existing scores'}</span>
+                              <span>{t('clearScores')}</span>
                             </div>
                           )}
                           {se.scores && se.scores.length > 0 && (

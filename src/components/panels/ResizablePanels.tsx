@@ -1,6 +1,7 @@
 import React, { useState, useRef, useCallback, useEffect } from 'react';
 import { Icon, type IconName } from '../common/Icon';
 import { useAppContext } from '../../context/AppContext';
+import { useSwipe } from '../../hooks';
 
 interface ResizablePanelsProps {
     children: React.ReactNode[];
@@ -11,7 +12,8 @@ const MIN_PANEL_SIZE = 250;
 const RESIZER_SIZE = 5; // The size of the resizer bar in pixels.
 
 export const ResizablePanels: React.FC<ResizablePanelsProps> = ({ children, bottomBarItems }) => {
-    const { t } = useAppContext();
+    const { t, lang } = useAppContext();
+    const isRtl = lang === 'ar' || lang === 'he';
     const [mobileTab, setMobileTab] = useState(0);
     const [layout, setLayout] = useState(() => {
         const savedLayout = localStorage.getItem('panelsLayout');
@@ -39,65 +41,13 @@ export const ResizablePanels: React.FC<ResizablePanelsProps> = ({ children, bott
     }, [layout]);
 
     const [isResizing, setIsResizing] = useState(false);
-    const touchStart = useRef<{ x: number, y: number } | null>(null);
-    const [swipeOffset, setSwipeOffset] = useState(0);
-    const [isSwiping, setIsSwiping] = useState(false);
-
-    const handleTouchStart = (e: React.TouchEvent) => {
-        touchStart.current = { x: e.touches[0].clientX, y: e.touches[0].clientY };
-        setIsSwiping(false);
-        setSwipeOffset(0);
-    };
-
-    const handleTouchMove = (e: React.TouchEvent) => {
-        if (!touchStart.current || !bottomBarItems) return;
-        const currentX = e.touches[0].clientX;
-        const currentY = e.touches[0].clientY;
-        const deltaX = currentX - touchStart.current.x;
-        const deltaY = currentY - touchStart.current.y;
-
-        if (!isSwiping) {
-            if (Math.abs(deltaX) > Math.abs(deltaY) && Math.abs(deltaX) > 10) {
-                setIsSwiping(true);
-            } else if (Math.abs(deltaY) > 10) {
-                touchStart.current = null;
-                return;
-            }
-        }
-
-        if (isSwiping) {
-            if (e.cancelable) e.preventDefault();
-            let effectiveDelta = deltaX;
-            // Add rubber-band resistance if trying to swipe past boundaries
-            if (mobileTab === 0 && deltaX > 0) effectiveDelta *= 0.3;
-            if (mobileTab === bottomBarItems.length - 1 && deltaX < 0) effectiveDelta *= 0.3;
-            setSwipeOffset(effectiveDelta);
-        }
-    };
-
-    const handleTouchEnd = (e: React.TouchEvent) => {
-        if (!touchStart.current || !bottomBarItems) {
-            setIsSwiping(false);
-            setSwipeOffset(0);
-            return;
-        }
-
-        if (isSwiping) {
-            const deltaX = e.changedTouches[0].clientX - touchStart.current.x;
-            if (deltaX < -50) setMobileTab(prev => Math.min(prev + 1, bottomBarItems.length - 1));
-            else if (deltaX > 50) setMobileTab(prev => Math.max(prev - 1, 0));
-        }
-        
-        setIsSwiping(false);
-        setSwipeOffset(0);
-        touchStart.current = null;
-    };
-
-    const handleTouchCancel = () => {
-        setIsSwiping(false);
-        setSwipeOffset(0);
-        touchStart.current = null;
-    };
+    const maxTabIndex = bottomBarItems ? bottomBarItems.length - 1 : 0;
+    const { swipeOffset, isSwiping, handleTouchStart, handleTouchMove, handleTouchEnd, handleTouchCancel } = useSwipe(
+        () => { if (bottomBarItems) setMobileTab(prev => isRtl ? Math.max(prev - 1, 0) : Math.min(prev + 1, maxTabIndex)); },
+        () => { if (bottomBarItems) setMobileTab(prev => isRtl ? Math.min(prev + 1, maxTabIndex) : Math.max(prev - 1, 0)); },
+        isRtl ? mobileTab === maxTabIndex : mobileTab === 0,
+        isRtl ? mobileTab === 0 : mobileTab === maxTabIndex
+    );
 
     const handleMouseDown = (e: React.MouseEvent, type: 'v' | 'h') => {
         e.preventDefault();
@@ -177,7 +127,7 @@ export const ResizablePanels: React.FC<ResizablePanelsProps> = ({ children, bott
                   contain: 'strict',
                   '--grid-rows': numPanels === 2 ? '100%' : layout.rows,
                   '--grid-cols': numPanels === 2 ? (layout.cols.includes('33.333') ? `50fr ${RESIZER_SIZE}px 50fr` : layout.cols) : layout.cols,
-                  '--mobile-tab-offset': `-${mobileTab * 100}%`,
+                  '--mobile-tab-offset': isRtl ? `${mobileTab * 100}%` : `-${mobileTab * 100}%`,
                   '--swipe-offset': `${swipeOffset}px`,
                   willChange: 'auto'
                 } as React.CSSProperties}
@@ -222,7 +172,7 @@ export const ResizablePanels: React.FC<ResizablePanelsProps> = ({ children, bott
             {/* Mobile Bottom Bar */}
             {bottomBarItems && (
                 <div 
-                    className="flex md:hidden items-center justify-around bg-panel-bg/85 backdrop-blur-xl border border-white/20 dark:border-white/10 p-2 shrink-0 z-20 shadow-sm rounded-3xl m-2"
+                    className="flex md:hidden items-center justify-around bg-panel-bg border border-white/20 dark:border-white/10 p-2 shrink-0 z-20 shadow-sm rounded-3xl m-2"
                     style={{ marginBottom: 'calc(0.5rem + env(safe-area-inset-bottom))' }}
                 >
                     {bottomBarItems.map((item, index) => (

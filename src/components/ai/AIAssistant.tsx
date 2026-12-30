@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
-import { Icon, Spot, Markdown } from '../common';
+import { Icon, Spot } from '../common';
 import { callGeminiAPI } from '../../services';
-import type { KeyData, GeminiFeatureMatch, RawChatMessage, AiMessageVersion, DraftKeyData, ChatMessage } from '../../types';
+import type { KeyData, GeminiFeatureMatch, RawChatMessage, AiMessageVersion, ChatMessage } from '../../types';
 import { ConfirmModal } from '../modals';
 import { processImage } from '../../utils/imageUtils';
 import { findMatchingEntities } from '../../utils/aiUtils';
@@ -26,10 +26,16 @@ export interface AIAssistantProps {
 export const AIAssistant: React.FC<AIAssistantProps> = ({ isVisible, onClose, keyData, onEntityClick, onImageClick, t, lang, geminiApiKey, chatHistory: rawChatHistory, setChatHistory: setRawChatHistory, appMode, getCurrentDraft }) => {
   const [userInput, setUserInput] = useState('');
   const [isThinking, setIsThinking] = useState(false);
-  const [error, setError] = useState<string | null>(null);
   const consolidatedDescription = useRef("");
   const chatHistoryRef = useRef<HTMLDivElement>(null);
   const shouldScrollToBottom = useRef(true);
+  const responseTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (responseTimeoutRef.current) clearTimeout(responseTimeoutRef.current);
+    };
+  }, []);
 
   const [selectedImage, setSelectedImage] = useState<{ file: File, base64: string, mimeType: string, url: string } | null>(null);
   const [isDragging, setIsDragging] = useState(false);
@@ -48,8 +54,8 @@ export const AIAssistant: React.FC<AIAssistantProps> = ({ isVisible, onClose, ke
   // Clears the current mode's chat history and revokes any active image blob URLs
   const handleClearHistory = () => {
     rawChatHistory.forEach(msg => {
-      if ((msg as any).imageUrl && (msg as any).imageUrl.startsWith('blob:')) {
-        URL.revokeObjectURL((msg as any).imageUrl);
+      if (msg.imageUrl && msg.imageUrl.startsWith('blob:')) {
+        URL.revokeObjectURL(msg.imageUrl);
       }
     });
     setRawChatHistory([]);
@@ -107,7 +113,7 @@ export const AIAssistant: React.FC<AIAssistantProps> = ({ isVisible, onClose, ke
     if (appMode === 'identify' && !keyData) return [];
     return rawChatHistory.map((msg, index, arr) => {
       if (msg.sender === 'user') {
-        return { sender: 'user', content: msg.content || '', data: undefined, imageUrl: (msg as any).imageUrl };
+        return { sender: 'user', content: msg.content || '', data: undefined, imageUrl: msg.imageUrl };
       }
 
       let content = '';
@@ -131,8 +137,15 @@ export const AIAssistant: React.FC<AIAssistantProps> = ({ isVisible, onClose, ke
             if (features.length > 0) {
               const matchingEntities = keyData ? findMatchingEntities(features, keyData) : [];
               const count = matchingEntities.length;
+              const escapeHtml = (value: string) =>
+                value
+                  .replace(/&/g, '&amp;')
+                  .replace(/</g, '&lt;')
+                  .replace(/>/g, '&gt;')
+                  .replace(/"/g, '&quot;')
+                  .replace(/'/g, '&#39;');
               const matchesText = matchingEntities
-                .map(e => `<span class="clickable-entity text-accent font-semibold cursor-pointer hover:underline" data-id="${e.id}">${e.name}</span>`)
+                .map(e => `<span class="clickable-entity text-accent font-semibold cursor-pointer hover:underline" data-id="${escapeHtml(e.id)}">${escapeHtml(e.name)}</span>`)
                 .join(', ');
 
               let baseText = '';
@@ -145,7 +158,7 @@ export const AIAssistant: React.FC<AIAssistantProps> = ({ isVisible, onClose, ke
               }
 
               const prevMsg = index > 0 ? arr[index - 1] : null;
-              const hasImage = prevMsg?.sender === 'user' && !!(prevMsg as any).imageUrl;
+              const hasImage = prevMsg?.sender === 'user' && !!prevMsg.imageUrl;
               const hasText = prevMsg?.sender === 'user' && !!prevMsg.content?.trim();
 
               if (hasImage) {
@@ -217,7 +230,7 @@ export const AIAssistant: React.FC<AIAssistantProps> = ({ isVisible, onClose, ke
 
     let currentImage = selectedImage;
     if (isRegenerate && overrideHistory) {
-      const lastMsg = overrideHistory[overrideHistory.length - 1] as any;
+      const lastMsg = overrideHistory[overrideHistory.length - 1];
       if (lastMsg.imageUrl && lastMsg.imageBase64 && lastMsg.imageMimeType) {
         currentImage = { url: lastMsg.imageUrl, base64: lastMsg.imageBase64, mimeType: lastMsg.imageMimeType } as any;
       } else {
@@ -238,7 +251,7 @@ export const AIAssistant: React.FC<AIAssistantProps> = ({ isVisible, onClose, ke
           imageBase64: currentImage.base64,
           imageMimeType: currentImage.mimeType
         } : {})
-      } as any;
+      };
       currentHistory = [...currentHistory, userMessage];
       setRawChatHistory(currentHistory);
       setUserInput('');
@@ -246,7 +259,6 @@ export const AIAssistant: React.FC<AIAssistantProps> = ({ isVisible, onClose, ke
     }
 
     setIsThinking(true);
-    setError(null);
 
     // Pre-search the user input for any mentioned entity names to provide only relevant profiles
     const lowerInput = text.toLowerCase();
@@ -342,7 +354,7 @@ export const AIAssistant: React.FC<AIAssistantProps> = ({ isVisible, onClose, ke
 5. In "scores", use "feature_name", "state_name" (if categorical), and "score_value" (e.g. "Common", "Rare", "Uncertain" for states, or a numeric range like "10-20" for numeric features). If the feature or state already exists in the "Context (Current Draft)", you MUST also provide their respective "feature_id" and "state_id" matching the exact IDs in the Context.
 6. Respond with a helpful conversational answer in the "answer" field explaining your suggestions.
 7. Leave "updated_description", "features_used", and "entities_used" empty.
-8. **Language:** Always formulate your "answer", names, descriptions, and states in Portuguese (Brazil).
+8. **Language:** Always formulate your "answer", names, descriptions, and states in ${targetLanguage}.
 9. **JSON Output:** Respond ONLY with a single JSON object matching the required schema.
 10. **Context (Current Draft):**
 Features: ${JSON.stringify(compactFeatures)}
@@ -379,24 +391,25 @@ ${relevantEntityProfiles.length > 0 ? JSON.stringify(relevantEntityProfiles) : `
     // Format previous chat history for the API to provide multi-turn context.
     // We exclude the very last message (the current user prompt) to prevent duplicate roles in the API request.
     const historyPayload = currentHistory.slice(0, -1)
-      .filter(msg => msg.content || msg.data || (msg as any).imageUrl) // Filter out pure error or loading states
+      .filter(msg => msg.content || msg.data || msg.imageUrl) // Filter out pure error or loading states
       .map(msg => ({
         role: (msg.sender === 'user' ? 'user' : 'model') as 'user' | 'model',
         parts: [{
           text: msg.sender === 'user'
-            ? ([msg.content, (msg as any).imageUrl ? '[Image Attached]' : ''].filter(Boolean).join(' ') || ' ')
+            ? ([msg.content, msg.imageUrl ? '[Image Attached]' : ''].filter(Boolean).join(' ') || ' ')
             : (JSON.stringify(msg.data) || '{}') // Pass the AI's previous JSON responses back to it
         }]
       }));
 
     const imagePayload = currentImage ? { mimeType: currentImage.mimeType, data: currentImage.base64 } : undefined;
-    // const modelsToTry = ['gemini-helium', 'gemini-4-hydrogen', 'gemini-3.8-flash', 'gemini-3.6-flash'];
     const modelsToTry = ['gemini-helium', 'gemini-4-hydrogen', 'gemini-3.8-flash', 'gemini-3.6-flash'];
 
-    console.log("=== AI Request Debug ===");
-    console.log("System Instruction:", systemInstruction);
-    console.log("History Payload:", JSON.stringify(historyPayload, null, 2));
-    console.log("Prompt:", prompt);
+    if (import.meta.env.DEV) {
+      console.log("=== AI Request Debug ===");
+      console.log("System Instruction:", systemInstruction);
+      console.log("History Payload:", JSON.stringify(historyPayload, null, 2));
+      console.log("Prompt:", prompt);
+    }
 
     try {
       let response: any = null;
@@ -411,7 +424,7 @@ ${relevantEntityProfiles.length > 0 ? JSON.stringify(relevantEntityProfiles) : `
         } catch (err: any) {
           lastError = err;
           console.warn(`Model ${model} failed, trying next... Error:`, err.message);
-          if (err.message && err.message.includes('Invalid API key')) {
+          if (err.message === 'errInvalidApiKey') {
             break;
           }
         }
@@ -421,15 +434,17 @@ ${relevantEntityProfiles.length > 0 ? JSON.stringify(relevantEntityProfiles) : `
         throw lastError;
       }
 
-      console.log("=== AI Response Debug ===");
-      console.log("Model Used:", usedModel);
-      console.log("Response:", JSON.stringify(response, null, 2));
+      if (import.meta.env.DEV) {
+        console.log("=== AI Response Debug ===");
+        console.log("Model Used:", usedModel);
+        console.log("Response:", JSON.stringify(response, null, 2));
+      }
 
       // Stop "thinking" indicator
       setIsThinking(false);
 
       // Delay showing the response to make it feel less abrupt
-      setTimeout(() => {
+      responseTimeoutRef.current = setTimeout(() => {
         consolidatedDescription.current = response.updated_description;
         const currentSnapshot = getCurrentDraft?.();
         if (regenerateAiIndex !== undefined && regenerateAiIndex !== -1) {
@@ -483,8 +498,6 @@ ${relevantEntityProfiles.length > 0 ? JSON.stringify(relevantEntityProfiles) : `
           errorMessage = msg;
         }
       }
-      setError(errorMessage);
-
       if (regenerateAiIndex !== undefined && regenerateAiIndex !== -1) {
         setRawChatHistory(prev => {
           const newHistory = [...prev];

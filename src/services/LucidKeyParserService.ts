@@ -1,5 +1,23 @@
 import JSZip from 'jszip';
-import type { KeyData, FeatureNode, Feature, Score, StateScore, NumericScore, EntityProfile, FeatureType, ScoreType, Media, EntityNode, DraftKeyData } from '../types';
+import type { KeyData, FeatureNode, Feature, Score, StateScore, NumericScore, FeatureType, ScoreType, Media, EntityNode, DraftKeyData } from '../types';
+import { getUnitSymbol } from '../utils/FeatureUtils';
+
+const createEmptyKeyData = (keyTitle = '', keyAuthors = '', keyDescription = ''): KeyData => ({
+  keyTitle,
+  keyAuthors,
+  keyDescription,
+  allEntities: new Map(),
+  entityTree: [],
+  allFeatures: new Map(),
+  entityMedia: new Map(),
+  featureMedia: new Map(),
+  featureTree: [],
+  entityScores: new Map(),
+  entityProfiles: new Map(),
+  totalFeaturesCount: 0,
+  parsingErrors: [],
+  featureListForAI: [],
+});
 
 // --- Lucid Key Parser Service ---
 
@@ -70,14 +88,7 @@ export class LucidKeyParser {
       throw new Error('errKeyDataNotFound');
     }
 
-    const keyData: KeyData = {
-      keyTitle: '', keyAuthors: '', keyDescription: '',
-      allEntities: new Map(), entityTree: [], allFeatures: new Map(),
-      entityMedia: new Map(), featureMedia: new Map(),
-      featureTree: [], entityScores: new Map(),
-      entityProfiles: new Map(), totalFeaturesCount: 0, parsingErrors: [],
-      featureListForAI: [],
-    };
+    const keyData = createEmptyKeyData();
 
     const keyDoc = this.parser.parseFromString(keyDataXml, "application/xml");
     const getProp = (key: string) => keyDoc.querySelector(`property[key="${key}"]`)?.getAttribute('value') || '';
@@ -168,9 +179,12 @@ export class LucidKeyParser {
     const node: FeatureNode = { id, name: feature.name, type: feature.type, isState: feature.isState, children: [] };
     const childrenContainer = xmlNode.querySelector(':scope > nodes');
     if (childrenContainer) {
-      node.children = Array.from(childrenContainer.children)
+      const children = Array.from(childrenContainer.children)
         .map(childNode => this.buildFeatureNode(childNode, allFeatures))
         .filter((child): child is FeatureNode => child !== null);
+      const childFeatures = children.filter(c => !c.isState);
+      const childStates = children.filter(c => c.isState);
+      node.children = [...childFeatures, ...childStates];
     }
     return node;
   }
@@ -197,10 +211,14 @@ export class LucidKeyParser {
       if (node.type === 'numeric') {
         count++;
       }
-      // Case 2: The node is a categorical feature (i.e., its children are states). Count it.
-      // We don't recurse into its children because they are states, not features.
-      else if (node.children?.length && node.children[0].isState) {
+      // Case 2: The node is a categorical feature (i.e., its children include states). Count it.
+      // We don't recurse into its state children because they are states, not features.
+      else if (node.children?.length && node.children.some(c => c.isState)) {
         count++;
+        const childFeatures = node.children.filter(c => !c.isState);
+        if (childFeatures.length > 0) {
+          count += this.countAvailableFeatures(childFeatures);
+        }
       }
       // Case 3: The node is a grouping node (its children are other features).
       // Don't count the group itself, but recurse to find features within it.
@@ -234,15 +252,6 @@ export class LucidKeyParser {
     };
 
     const doc = this.parser.parseFromString(normalScoXml, "application/xml");
-
-    const getUnitSymbol = (feature?: Feature) => {
-      if (!feature || feature.type !== 'numeric') return '';
-      const UNIT_PREFIX_MAP: Record<string, string> = { 'kilo': 'k', 'hecto': 'h', 'deca': 'da', 'deci': 'd', 'centi': 'c', 'milli': 'm', 'micro': 'µ', 'none': '' };
-      const BASE_UNIT_MAP: Record<string, string> = { 'metre': 'm', 'square metre': 'm²', 'cubic metre': 'm³', 'litre': 'l', 'degrees celcius': '°C', 'degrees planar': '°', 'none': '' };
-      const prefix = UNIT_PREFIX_MAP[feature.unit_prefix || 'none'] || '';
-      const base = BASE_UNIT_MAP[feature.base_unit || 'none'] || '';
-      return prefix + base;
-    }
 
     doc.querySelectorAll('normal_score_data > scoring_item').forEach(si => {
       const stateId = si.getAttribute('item_id');
@@ -350,16 +359,11 @@ export class LucidKeyParser {
   }
 
   public processDraftKey(draftKey: DraftKeyData): KeyData {
-    const keyData: KeyData = {
-      keyTitle: draftKey.title || 'Untitled Key',
-      keyAuthors: draftKey.authors || '',
-      keyDescription: draftKey.description || '',
-      allEntities: new Map(), entityTree: [], allFeatures: new Map(),
-      entityMedia: new Map(), featureMedia: new Map(),
-      featureTree: [], entityScores: new Map(),
-      entityProfiles: new Map(), totalFeaturesCount: 0, parsingErrors: [],
-      featureListForAI: [],
-    };
+    const keyData = createEmptyKeyData(
+      draftKey.title || 'Untitled Key',
+      draftKey.authors || '',
+      draftKey.description || ''
+    );
 
     const entityNodes = new Map<string, EntityNode>();
     draftKey.entities.forEach(e => {
@@ -412,6 +416,22 @@ export class LucidKeyParser {
       featureNodes.set(f.id, featureNode);
     });
 
+    // Pass 1: link child features to their parent feature (or root) so child features always come before states
+    draftKey.features.forEach(f => {
+      const featureNode = featureNodes.get(f.id)!;
+      if (f.parentId && featureNodes.has(f.parentId)) {
+        const parentNode = featureNodes.get(f.parentId)!;
+        parentNode.children.push(featureNode);
+        const parentFeature = keyData.allFeatures.get(f.parentId);
+        if (parentFeature) {
+          keyData.allFeatures.get(f.id)!.parentName = parentFeature.name;
+        }
+      } else {
+        keyData.featureTree.push(featureNode);
+      }
+    });
+
+    // Pass 2: append states (after child features) and populate entity scores/profiles
     draftKey.features.forEach(f => {
       const featureNode = featureNodes.get(f.id)!;
       if (f.type === 'state') {
@@ -423,16 +443,24 @@ export class LucidKeyParser {
             keyData.featureMedia.set(s.id, s.media);
           }
 
-          const vals = (s as any).values || [
+          const vals = s.values || [
             { id: '1', name: 'Common' }, { id: '2', name: 'Rare' }, { id: '3', name: 'Uncertain' }, { id: '4', name: 'Common (misinterpreted)' }, { id: '5', name: 'Rare (misinterpreted)' }
           ];
 
           draftKey.entities.forEach(e => {
             const score = e.scores[s.id] as string;
             if (score) {
-              const scoreDef = vals.find((v: any) => v.id === score);
+              const scoreDef = vals.find(v => v.id === score);
               keyData.entityScores.get(e.id)?.set(s.id, { value: score as ScoreType });
-              keyData.entityProfiles.get(e.id)?.characteristics.push({ text: s.name, parent: f.name, type: 'state', score: score as ScoreType, scoreName: scoreDef ? scoreDef.name : undefined, scoreColor: scoreDef ? scoreDef.color : undefined, scoreIcon: scoreDef ? scoreDef.iconType : undefined } as any);
+              keyData.entityProfiles.get(e.id)?.characteristics.push({
+                text: s.name,
+                parent: f.name,
+                type: 'state',
+                score: score as ScoreType,
+                scoreName: scoreDef ? scoreDef.name : undefined,
+                scoreColor: scoreDef ? scoreDef.color : undefined,
+                scoreIcon: scoreDef ? scoreDef.iconType : undefined
+              });
             }
           });
         });
@@ -444,17 +472,6 @@ export class LucidKeyParser {
             keyData.entityProfiles.get(e.id)?.characteristics.push({ text: `${score.min} - ${score.max}`, parent: f.name, type: 'numeric' });
           }
         });
-      }
-
-      if (f.parentId && featureNodes.has(f.parentId)) {
-        const parentNode = featureNodes.get(f.parentId)!;
-        parentNode.children.push(featureNode);
-        const parentFeature = keyData.allFeatures.get(f.parentId);
-        if (parentFeature) {
-          keyData.allFeatures.get(f.id)!.parentName = parentFeature.name;
-        }
-      } else {
-        keyData.featureTree.push(featureNode);
       }
     });
 

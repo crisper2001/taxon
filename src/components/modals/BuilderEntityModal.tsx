@@ -6,11 +6,27 @@ import type { DraftEntity } from '../../types';
 import { processImage } from '../../utils/imageUtils';
 import { ConfirmModal } from './ConfirmModal';
 
+const areMediaArraysEqual = (a: any[] = [], b: any[] = []): boolean => {
+  if (a === b) return true;
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) {
+    const ma = a[i];
+    const mb = b[i];
+    if (ma === mb) continue;
+    if (!ma || !mb) return false;
+    if (ma.url !== mb.url || ma.caption !== mb.caption || ma.copyright !== mb.copyright || ma.comments !== mb.comments) {
+      return false;
+    }
+  }
+  return true;
+};
+
 interface BuilderEntityModalProps {
   isOpen: boolean;
   onClose: () => void;
   selectedEntity?: DraftEntity;
   t: (key: string) => string;
+  addToast: (message: string) => void;
   updateEntity: (id: string, updates: Partial<DraftEntity>) => void;
   duplicateEntity: (id: string) => void;
   setDeleteTarget: (target: any) => void;
@@ -18,8 +34,6 @@ interface BuilderEntityModalProps {
   setDragOverId: (id: string | null) => void;
   draggedMedia: any;
   setDraggedMedia: (media: any) => void;
-  reorderEntityMedia: (entityId: string, from: number, to: number) => void;
-  handleAddImages: (files: FileList | File[] | null, id: string) => void;
   setEditingMedia: (media: any) => void;
   ghostRef: React.RefObject<HTMLDivElement>;
   lastTouchPos: MutableRefObject<{ x: number, y: number }>;
@@ -27,8 +41,8 @@ interface BuilderEntityModalProps {
 }
 
 export const BuilderEntityModal: React.FC<BuilderEntityModalProps> = ({
-  isOpen, onClose, selectedEntity, t, updateEntity, duplicateEntity, setDeleteTarget,
-  dragOverId, setDragOverId, draggedMedia, setDraggedMedia, reorderEntityMedia, handleAddImages,
+  isOpen, onClose, selectedEntity, t, addToast, updateEntity, duplicateEntity, setDeleteTarget,
+  dragOverId, setDragOverId, draggedMedia, setDraggedMedia,
   setEditingMedia, ghostRef, lastTouchPos, touchTimeout
 }) => {
   // Cached entity object to keep rendering during close animation
@@ -40,6 +54,7 @@ export const BuilderEntityModal: React.FC<BuilderEntityModalProps> = ({
   const [localMedia, setLocalMedia] = useState<any[]>([]);
 
   const [showConfirmClose, setShowConfirmClose] = useState(false);
+  const [pendingDeleteMediaIndex, setPendingDeleteMediaIndex] = useState<number | null>(null);
 
   const prevIdRef = useRef<string | null>(null);
   const prevIsOpenRef = useRef<boolean>(false);
@@ -76,7 +91,7 @@ export const BuilderEntityModal: React.FC<BuilderEntityModalProps> = ({
   const hasChanges = selectedEntity ? (
     localName !== (selectedEntity.name || '') ||
     localDescription !== (selectedEntity.description || '') ||
-    JSON.stringify(localMedia) !== JSON.stringify(selectedEntity.media || [])
+    !areMediaArraysEqual(localMedia, selectedEntity.media || [])
   ) : false;
 
   const handleSave = () => {
@@ -87,8 +102,8 @@ export const BuilderEntityModal: React.FC<BuilderEntityModalProps> = ({
         description: localDescription,
         media: localMedia
       });
+      addToast(t('kbEntitySaved' as any).replace('{name}', localName.trim()));
     }
-    onClose();
   };
 
   const handleClose = () => {
@@ -139,17 +154,19 @@ export const BuilderEntityModal: React.FC<BuilderEntityModalProps> = ({
                   <Icon name="Info" size={18} />
                   <span className="grow text-base">{t('info')}</span>
                 </div>
-                <label className="flex flex-col gap-1.5 min-w-0">
-                  <span className="text-sm font-semibold opacity-80 text-left">
-                    {t('kbName')} <span className="text-red-500 font-bold">*</span>
-                  </span>
-                  <input
-                    type="text"
-                    value={localName}
-                    maxLength={150}
-                    onChange={e => setLocalName(e.target.value)}
-                    className={`input-base text-lg font-medium ${isNameEmpty ? 'border-red-500/50 focus:border-red-500 focus:ring-red-500/20' : ''}`}
-                  />
+                <div className="flex flex-col gap-1.5 min-w-0">
+                  <label className="flex flex-col gap-1.5 min-w-0">
+                    <span className="text-sm font-semibold opacity-80 text-left">
+                      {t('kbName')} <span className="text-red-500 font-bold">*</span>
+                    </span>
+                    <input
+                      type="text"
+                      value={localName}
+                      maxLength={200}
+                      onChange={e => setLocalName(e.target.value)}
+                      className={`input-base text-lg font-medium ${isNameEmpty ? 'border-red-500/50 focus:border-red-500 focus:ring-red-500/20' : ''}`}
+                    />
+                  </label>
                   <div className="flex justify-between items-start mt-1 min-h-[1.25rem]">
                     {isNameEmpty ? (
                       <span className="text-xs text-red-500 font-semibold text-left">
@@ -159,15 +176,15 @@ export const BuilderEntityModal: React.FC<BuilderEntityModalProps> = ({
                       <span />
                     )}
                     <span className="text-xs font-normal opacity-60 ml-auto">
-                      {localName.length} / 150
+                      {localName.length} / 200
                     </span>
                   </div>
-                </label>
+                </div>
                 <div className="relative flex flex-col min-w-0 w-full">
                   <MarkdownInput
                     label={t('kbDescription')}
                     value={localDescription}
-                    maxLength={2000}
+                    maxLength={5000}
                     onChange={val => setLocalDescription(val)}
                     rows={3}
                   />
@@ -247,7 +264,6 @@ export const BuilderEntityModal: React.FC<BuilderEntityModalProps> = ({
                           return;
                         }
                         e.stopPropagation();
-                        if (e.cancelable) e.preventDefault();
                         lastTouchPos.current = { x: touch.clientX, y: touch.clientY };
                         if (ghostRef.current) {
                           ghostRef.current.style.left = `${touch.clientX}px`;
@@ -281,19 +297,21 @@ export const BuilderEntityModal: React.FC<BuilderEntityModalProps> = ({
                         setDragOverId(null);
                       }}
                       style={{ touchAction: draggedMedia ? 'none' : 'auto' }}>
-                      <div className="h-24 w-24 relative overflow-hidden rounded-xl border border-white/20 dark:border-white/10 shadow-md cursor-move group-hover:shadow-lg transition-all" onClick={() => setEditingMedia({
+                      <div className="h-24 w-24 relative overflow-hidden rounded-xl border border-white/20 dark:border-white/10 shadow-md cursor-pointer group-hover:shadow-lg transition-all" onClick={() => setEditingMedia({
                         type: 'entity',
                         itemId: localEntity.id,
                         mediaIndex: i,
                         mediaObj: localMedia[i],
                         onUpdate: (updates: Partial<Media>) => {
-                          setLocalMedia(prev => prev.map((m, idx) => idx === i ? { ...m, ...updates } : m));
+                          const next = localMedia.map((m, idx) => idx === i ? { ...m, ...updates } : m);
+                          setLocalMedia(next);
+                          updateEntity(localEntity.id, { media: next });
                         }
                       })}>
                         <img src={m.url} alt={m.caption || ''} className="w-full h-full object-cover hover:scale-105 transition-transform duration-300 pointer-events-none" />
                       </div>
                       <button onClick={() => {
-                        deleteEntityMediaLocal(i);
+                        setPendingDeleteMediaIndex(i);
                       }} className="absolute -top-2 -right-2 bg-red-500/95 backdrop-blur-md border border-white/20 text-white rounded-full p-1 hover:bg-red-600 transition-all opacity-0 group-hover:opacity-100 shadow-md hover:shadow-lg cursor-pointer z-10"><Icon name="X" size={12} /></button>
                     </div>
                   ))}
@@ -312,27 +330,29 @@ export const BuilderEntityModal: React.FC<BuilderEntityModalProps> = ({
         </div>
 
         {/* Fixed Footer Bar */}
-        <div className="p-5 border-t border-white/10 shrink-0 bg-panel-bg/95 flex flex-col sm:flex-row items-center justify-between gap-4">
-          <div className="flex items-center gap-3 w-full sm:w-auto justify-start">
+        <div className="p-5 border-t border-white/10 shrink-0 bg-panel-bg/95 flex flex-row items-center justify-between gap-3 sm:gap-4">
+          <div className="flex items-center gap-3 justify-start">
             {localEntity && (
               <>
-                <button onClick={() => { duplicateEntity(localEntity.id); onClose(); }} className="px-4 py-2 text-gray-500 hover:text-accent bg-panel-bg/50 hover:bg-hover-bg rounded-xl border border-border shadow-sm transition-all duration-300 font-bold flex items-center gap-2 cursor-pointer hover:shadow-md">
-                  <Icon name="Copy" size={16} /> {t('kbDuplicate')}
+                <button onClick={() => duplicateEntity(localEntity.id)} title={t('kbDuplicate')} aria-label={t('kbDuplicate')} className="p-2.5 sm:px-4 sm:py-2 text-gray-500 hover:text-accent bg-panel-bg/50 hover:bg-hover-bg rounded-xl border border-border shadow-sm transition-all duration-300 font-bold flex items-center gap-2 cursor-pointer hover:shadow-md">
+                  <Icon name="Copy" size={16} /> <span className="hidden sm:inline">{t('kbDuplicate')}</span>
                 </button>
-                <button onClick={() => { setDeleteTarget({ type: 'entity', id: localEntity.id }); onClose(); }} className="px-4 py-2 bg-red-500/95 backdrop-blur-md border border-white/20 text-white rounded-xl hover:bg-red-600 transition-all duration-300 shadow-md hover:shadow-lg font-bold flex items-center gap-2 cursor-pointer">
-                  <Icon name="Trash2" size={16} /> {t('kbDelete')}
+                <button onClick={() => setDeleteTarget({ type: 'entity', id: localEntity.id })} title={t('kbDelete')} aria-label={t('kbDelete')} className="p-2.5 sm:px-4 sm:py-2 bg-red-500/95 backdrop-blur-md border border-white/20 text-white rounded-xl hover:bg-red-600 transition-all duration-300 shadow-md hover:shadow-lg font-bold flex items-center gap-2 cursor-pointer">
+                  <Icon name="Trash2" size={16} /> <span className="hidden sm:inline">{t('kbDelete')}</span>
                 </button>
               </>
             )}
           </div>
-          <div className="w-full sm:w-auto flex justify-end">
+          <div className="flex justify-end">
             <button
               onClick={handleSave}
               disabled={!hasChanges || isNameEmpty}
-              className="w-full sm:w-auto justify-center px-5 py-2.5 rounded-xl font-bold text-white shadow-md hover:shadow-lg transition-all duration-300 cursor-pointer flex items-center gap-2 border border-white/20 bg-accent/95 backdrop-blur-md hover:bg-accent-hover disabled:opacity-50 disabled:cursor-not-allowed"
+              title={t('save')}
+              aria-label={t('save')}
+              className="justify-center p-2.5 sm:px-5 sm:py-2.5 rounded-xl font-bold text-white shadow-md hover:shadow-lg transition-all duration-300 cursor-pointer flex items-center gap-2 border border-white/20 bg-accent/95 backdrop-blur-md hover:bg-accent-hover disabled:opacity-50 disabled:cursor-not-allowed"
             >
               <Icon name="Save" size={16} />
-              {t('save')}
+              <span className="hidden sm:inline">{t('save')}</span>
             </button>
           </div>
         </div>
@@ -348,6 +368,26 @@ export const BuilderEntityModal: React.FC<BuilderEntityModalProps> = ({
         title={t('confirm' as any)}
         message={t('confirmDiscardChanges' as any)}
         confirmText={t('discard' as any)}
+        cancelText={t('cancel')}
+        isDestructive={true}
+      />
+      <ConfirmModal
+        isOpen={pendingDeleteMediaIndex !== null}
+        onClose={() => setPendingDeleteMediaIndex(null)}
+        onConfirm={() => {
+          if (pendingDeleteMediaIndex !== null) {
+            deleteEntityMediaLocal(pendingDeleteMediaIndex);
+          }
+          setPendingDeleteMediaIndex(null);
+        }}
+        title={t('kbDeleteImage' as any)}
+        message={
+          <div className="flex items-start gap-3 text-red-500 bg-red-500/10 p-4 rounded-xl border border-red-500/20">
+            <Icon name="TriangleAlert" size={24} className="shrink-0 mt-0.5" />
+            <p className="text-sm font-medium leading-relaxed">{t('kbConfirmDeleteImage' as any)}</p>
+          </div>
+        }
+        confirmText={t('kbDelete')}
         cancelText={t('cancel')}
         isDestructive={true}
       />
