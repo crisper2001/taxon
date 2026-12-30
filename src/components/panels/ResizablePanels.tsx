@@ -12,7 +12,8 @@ const MIN_PANEL_SIZE = 250;
 const RESIZER_SIZE = 5; // The size of the resizer bar in pixels.
 
 export const ResizablePanels: React.FC<ResizablePanelsProps> = ({ children, bottomBarItems }) => {
-    const { t } = useAppContext();
+    const { t, lang } = useAppContext();
+    const isRtl = lang === 'ar' || lang === 'he';
     const [mobileTab, setMobileTab] = useState(0);
     const [layout, setLayout] = useState(() => {
         const savedLayout = localStorage.getItem('panelsLayout');
@@ -42,10 +43,10 @@ export const ResizablePanels: React.FC<ResizablePanelsProps> = ({ children, bott
     const [isResizing, setIsResizing] = useState(false);
     const maxTabIndex = bottomBarItems ? bottomBarItems.length - 1 : 0;
     const { swipeOffset, isSwiping, handleTouchStart, handleTouchMove, handleTouchEnd, handleTouchCancel } = useSwipe(
-        () => { if (bottomBarItems) setMobileTab(prev => Math.min(prev + 1, maxTabIndex)); },
-        () => { if (bottomBarItems) setMobileTab(prev => Math.max(prev - 1, 0)); },
-        mobileTab === 0,
-        mobileTab === maxTabIndex
+        () => { if (bottomBarItems) setMobileTab(prev => isRtl ? Math.max(prev - 1, 0) : Math.min(prev + 1, maxTabIndex)); },
+        () => { if (bottomBarItems) setMobileTab(prev => isRtl ? Math.min(prev + 1, maxTabIndex) : Math.max(prev - 1, 0)); },
+        isRtl ? mobileTab === maxTabIndex : mobileTab === 0,
+        isRtl ? mobileTab === 0 : mobileTab === maxTabIndex
     );
 
     const handleMouseDown = (e: React.MouseEvent, type: 'v' | 'h') => {
@@ -126,7 +127,7 @@ export const ResizablePanels: React.FC<ResizablePanelsProps> = ({ children, bott
                   contain: 'strict',
                   '--grid-rows': numPanels === 2 ? '100%' : layout.rows,
                   '--grid-cols': numPanels === 2 ? (layout.cols.includes('33.333') ? `50fr ${RESIZER_SIZE}px 50fr` : layout.cols) : layout.cols,
-                  '--mobile-tab-offset': `-${mobileTab * 100}%`,
+                  '--mobile-tab-offset': isRtl ? `${mobileTab * 100}%` : `-${mobileTab * 100}%`,
                   '--swipe-offset': `${swipeOffset}px`,
                   willChange: 'auto'
                 } as React.CSSProperties}
@@ -171,7 +172,7 @@ export const ResizablePanels: React.FC<ResizablePanelsProps> = ({ children, bott
             {/* Mobile Bottom Bar */}
             {bottomBarItems && (
                 <div 
-                    className="flex md:hidden items-center justify-around bg-panel-bg/85 backdrop-blur-xl border border-white/20 dark:border-white/10 p-2 shrink-0 z-20 shadow-sm rounded-3xl m-2"
+                    className="flex md:hidden items-center justify-around bg-panel-bg border border-white/20 dark:border-white/10 p-2 shrink-0 z-20 shadow-sm rounded-3xl m-2"
                     style={{ marginBottom: 'calc(0.5rem + env(safe-area-inset-bottom))' }}
                 >
                     {bottomBarItems.map((item, index) => (

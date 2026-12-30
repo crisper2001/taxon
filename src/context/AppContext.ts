@@ -12,6 +12,7 @@ interface AppContextProps {
   lang: Language;
   theme: Theme;
   appMode: 'identify' | 'build';
+  isTestingKey: boolean;
   geminiApiKey: string;
   isAiPanelVisible: boolean;
   enableAi: boolean;
@@ -34,6 +35,7 @@ interface AppContextProps {
   triggerOpenNativeKey: () => void;
   triggerOpenNativeJson: () => void;
   exportLoadedKeyToNative: () => void;
+  returnToBuilder: () => void;
   resetKey: () => void;
   openPreferences: () => void;
   openKeyInfo: () => void;

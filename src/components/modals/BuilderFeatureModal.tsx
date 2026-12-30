@@ -6,6 +6,36 @@ import { processImage } from '../../utils/imageUtils';
 import { generateId, reorderArray } from '../../utils/builderUtils';
 import { ConfirmModal } from './ConfirmModal';
 
+const areMediaArraysEqual = (a: any[] = [], b: any[] = []): boolean => {
+  if (a === b) return true;
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) {
+    const ma = a[i];
+    const mb = b[i];
+    if (ma === mb) continue;
+    if (!ma || !mb) return false;
+    if (ma.url !== mb.url || ma.caption !== mb.caption || ma.copyright !== mb.copyright || ma.comments !== mb.comments) {
+      return false;
+    }
+  }
+  return true;
+};
+
+const areStateValuesEqual = (a: any[] = [], b: any[] = []): boolean => {
+  if (a === b) return true;
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) {
+    const va = a[i];
+    const vb = b[i];
+    if (va === vb) continue;
+    if (!va || !vb) return false;
+    if (va.id !== vb.id || va.name !== vb.name || va.color !== vb.color || va.iconType !== vb.iconType) {
+      return false;
+    }
+  }
+  return true;
+};
+
 interface BuilderFeatureModalProps {
   isOpen: boolean;
   onClose: () => void;
@@ -14,6 +44,7 @@ interface BuilderFeatureModalProps {
   selectedStateParent?: DraftFeature;
   setSelectedFeatureId: (id: string | null) => void;
   t: (key: string) => string;
+  addToast: (message: string) => void;
   updateFeature: (id: string, updates: Partial<DraftFeature>) => void;
   duplicateFeature: (id: string) => void;
   setDeleteTarget: (target: any) => void;
@@ -38,7 +69,7 @@ interface BuilderFeatureModalProps {
 }
 
 export const BuilderFeatureModal: React.FC<BuilderFeatureModalProps> = ({
-  isOpen, onClose, selectedFeature, selectedState, selectedStateParent, setSelectedFeatureId, t,
+  isOpen, onClose, selectedFeature, selectedState, selectedStateParent, setSelectedFeatureId, t, addToast,
   updateFeature, duplicateFeature, setDeleteTarget, requestTypeChange, addState,
   collapsedFeatures, toggleFeatureCollapse, duplicateState, updateState,
   dragOverId, setDragOverId, draggedMedia,
@@ -67,6 +98,7 @@ export const BuilderFeatureModal: React.FC<BuilderFeatureModalProps> = ({
   const [localStateValues, setLocalStateValues] = useState<any[]>([]);
 
   const [showConfirmClose, setShowConfirmClose] = useState(false);
+  const [pendingDeleteMedia, setPendingDeleteMedia] = useState<{ type: 'feature' | 'state', index: number } | null>(null);
 
   const prevIdRef = useRef<string | null>(null);
   const prevIsOpenRef = useRef<boolean>(false);
@@ -148,14 +180,14 @@ export const BuilderFeatureModal: React.FC<BuilderFeatureModalProps> = ({
     localFeatureMatchType !== (selectedFeature.matchType || 'OR') ||
     localFeatureUnitPrefix !== (selectedFeature.unit_prefix || 'none') ||
     localFeatureBaseUnit !== (selectedFeature.base_unit || 'none') ||
-    JSON.stringify(localFeatureMedia) !== JSON.stringify(selectedFeature.media || [])
+    !areMediaArraysEqual(localFeatureMedia, selectedFeature.media || [])
   ) : false;
 
   const hasStateChanges = (selectedState && selectedStateParent) ? (
     localStateName !== (selectedState.name || '') ||
     localStateDescription !== (selectedState.description || '') ||
-    JSON.stringify(localStateMedia) !== JSON.stringify(selectedState.media || []) ||
-    JSON.stringify(localStateValues) !== JSON.stringify(selectedState.values || getDefaultStateValues(t))
+    !areMediaArraysEqual(localStateMedia, selectedState.media || []) ||
+    !areStateValuesEqual(localStateValues, selectedState.values || getDefaultStateValues(t))
   ) : false;
 
   const hasChanges = cachedMode === 'feature' ? hasFeatureChanges : hasStateChanges;
@@ -171,6 +203,7 @@ export const BuilderFeatureModal: React.FC<BuilderFeatureModalProps> = ({
         base_unit: localFeatureBaseUnit,
         media: localFeatureMedia
       });
+      addToast(t('kbFeatureSaved' as any).replace('{name}', localFeatureName.trim()));
     } else if (cachedMode === 'state' && selectedState && selectedStateParent) {
       // Find deleted custom state values to clean up from entities
       const originalValues = selectedState.values || getDefaultStateValues(t);
@@ -201,8 +234,8 @@ export const BuilderFeatureModal: React.FC<BuilderFeatureModalProps> = ({
           })
         }));
       }
+      addToast(t('kbStateSaved' as any).replace('{name}', localStateName.trim()));
     }
-    onClose();
   };
 
   const handleClose = () => {
@@ -303,17 +336,19 @@ export const BuilderFeatureModal: React.FC<BuilderFeatureModalProps> = ({
                   <Icon name="Info" size={18} />
                   <span className="grow text-base">{t('info')}</span>
                 </div>
-                <label className="flex flex-col gap-1.5 min-w-0">
-                  <span className="text-sm font-semibold opacity-80 text-left">
-                    {t('kbName')} <span className="text-red-500 font-bold">*</span>
-                  </span>
-                  <input
-                    type="text"
-                    value={localFeatureName}
-                    maxLength={150}
-                    onChange={e => setLocalFeatureName(e.target.value)}
-                    className={`input-base text-lg font-medium ${isFeatureNameEmpty ? 'border-red-500/50 focus:border-red-500 focus:ring-red-500/20' : ''}`}
-                  />
+                <div className="flex flex-col gap-1.5 min-w-0">
+                  <label className="flex flex-col gap-1.5 min-w-0">
+                    <span className="text-sm font-semibold opacity-80 text-left">
+                      {t('kbName')} <span className="text-red-500 font-bold">*</span>
+                    </span>
+                    <input
+                      type="text"
+                      value={localFeatureName}
+                      maxLength={200}
+                      onChange={e => setLocalFeatureName(e.target.value)}
+                      className={`input-base text-lg font-medium ${isFeatureNameEmpty ? 'border-red-500/50 focus:border-red-500 focus:ring-red-500/20' : ''}`}
+                    />
+                  </label>
                   <div className="flex justify-between items-start mt-1 min-h-[1.25rem]">
                     {isFeatureNameEmpty ? (
                       <span className="text-xs text-red-500 font-semibold text-left">
@@ -323,16 +358,16 @@ export const BuilderFeatureModal: React.FC<BuilderFeatureModalProps> = ({
                       <span />
                     )}
                     <span className="text-xs font-normal opacity-60 ml-auto">
-                      {localFeatureName.length} / 150
+                      {localFeatureName.length} / 200
                     </span>
                   </div>
-                </label>
+                </div>
 
                 <div className="relative flex flex-col min-w-0 w-full">
                   <MarkdownInput
                     label={t('kbDescription')}
                     value={localFeatureDescription}
-                    maxLength={1000}
+                    maxLength={5000}
                     onChange={val => setLocalFeatureDescription(val)}
                     rows={3}
                   />
@@ -518,20 +553,22 @@ export const BuilderFeatureModal: React.FC<BuilderFeatureModalProps> = ({
                         setDragOverId(null);
                       }}
                       style={{ touchAction: draggedMedia ? 'none' : 'auto' }}>
-                      <div className="h-24 w-24 relative overflow-hidden rounded-xl border border-white/20 dark:border-white/10 shadow-md cursor-move group-hover:shadow-lg transition-all" onClick={() => setEditingMedia({
+                      <div className="h-24 w-24 relative overflow-hidden rounded-xl border border-white/20 dark:border-white/10 shadow-md cursor-pointer group-hover:shadow-lg transition-all" onClick={() => setEditingMedia({
                         type: 'feature',
                         itemId: localFeature.id,
                         mediaIndex: i,
                         mediaObj: localFeatureMedia[i],
                         onUpdate: (updates: Partial<Media>) => {
-                          setLocalFeatureMedia(prev => prev.map((m, idx) => idx === i ? { ...m, ...updates } : m));
+                          const next = localFeatureMedia.map((m, idx) => idx === i ? { ...m, ...updates } : m);
+                          setLocalFeatureMedia(next);
+                          updateFeature(localFeature.id, { media: next });
                         }
                       })}>
                         <img src={m.url} alt={m.caption || ''} className="w-full h-full object-cover hover:scale-105 transition-transform duration-300 pointer-events-none" />
                       </div>
 
                       <button onClick={() => {
-                        deleteFeatureMediaLocal(i);
+                        setPendingDeleteMedia({ type: 'feature', index: i });
                       }} className="absolute -top-2 -right-2 bg-red-500/95 backdrop-blur-md border border-white/20 text-white rounded-full p-1 hover:bg-red-600 transition-all opacity-0 group-hover:opacity-100 shadow-md hover:shadow-lg cursor-pointer z-10"><Icon name="X" size={12} /></button>
                     </div>
                   ))}
@@ -579,17 +616,19 @@ export const BuilderFeatureModal: React.FC<BuilderFeatureModalProps> = ({
                   <Icon name="Info" size={18} />
                   <span className="grow text-base">{t('info')}</span>
                 </div>
-                <label className="flex flex-col gap-1.5 min-w-0">
-                  <span className="text-sm font-semibold opacity-80 text-left">
-                    {t('kbName')} <span className="text-red-500 font-bold">*</span>
-                  </span>
-                  <input
-                    type="text"
-                    value={localStateName}
-                    maxLength={150}
-                    onChange={e => setLocalStateName(e.target.value)}
-                    className={`input-base text-lg font-medium ${isStateNameEmpty ? 'border-red-500/50 focus:border-red-500 focus:ring-red-500/20' : ''}`}
-                  />
+                <div className="flex flex-col gap-1.5 min-w-0">
+                  <label className="flex flex-col gap-1.5 min-w-0">
+                    <span className="text-sm font-semibold opacity-80 text-left">
+                      {t('kbName')} <span className="text-red-500 font-bold">*</span>
+                    </span>
+                    <input
+                      type="text"
+                      value={localStateName}
+                      maxLength={200}
+                      onChange={e => setLocalStateName(e.target.value)}
+                      className={`input-base text-lg font-medium ${isStateNameEmpty ? 'border-red-500/50 focus:border-red-500 focus:ring-red-500/20' : ''}`}
+                    />
+                  </label>
                   <div className="flex justify-between items-start mt-1 min-h-[1.25rem]">
                     {isStateNameEmpty ? (
                       <span className="text-xs text-red-500 font-semibold text-left">
@@ -599,15 +638,15 @@ export const BuilderFeatureModal: React.FC<BuilderFeatureModalProps> = ({
                       <span />
                     )}
                     <span className="text-xs font-normal opacity-60 ml-auto">
-                      {localStateName.length} / 150
+                      {localStateName.length} / 200
                     </span>
                   </div>
-                </label>
+                </div>
                 <div className="relative flex flex-col min-w-0 w-full">
                   <MarkdownInput
                     label={t('kbDescription')}
                     value={localStateDescription}
-                    maxLength={1000}
+                    maxLength={5000}
                     onChange={val => setLocalStateDescription(val)}
                     rows={3}
                   />
@@ -721,20 +760,22 @@ export const BuilderFeatureModal: React.FC<BuilderFeatureModalProps> = ({
                         setDragOverId(null);
                       }}
                       style={{ touchAction: draggedMedia ? 'none' : 'auto' }}>
-                      <div className="h-24 w-24 relative overflow-hidden rounded-xl border border-white/20 dark:border-white/10 shadow-md cursor-move group-hover:shadow-lg transition-all" onClick={() => setEditingMedia({
+                      <div className="h-24 w-24 relative overflow-hidden rounded-xl border border-white/20 dark:border-white/10 shadow-md cursor-pointer group-hover:shadow-lg transition-all" onClick={() => setEditingMedia({
                         type: 'state',
                         itemId: localStateParent.id,
                         stateId: localState.id,
                         mediaIndex: i,
                         mediaObj: localStateMedia[i],
                         onUpdate: (updates: Partial<Media>) => {
-                          setLocalStateMedia(prev => prev.map((m, idx) => idx === i ? { ...m, ...updates } : m));
+                          const next = localStateMedia.map((m, idx) => idx === i ? { ...m, ...updates } : m);
+                          setLocalStateMedia(next);
+                          updateState(localStateParent.id, localState.id, { media: next });
                         }
                       })}>
                         <img src={m.url} alt={m.caption || ''} className="w-full h-full object-cover hover:scale-105 transition-transform duration-300 pointer-events-none" />
                       </div>
                       <button onClick={() => {
-                        deleteStateMediaLocal(i);
+                        setPendingDeleteMedia({ type: 'state', index: i });
                       }} className="absolute -top-2 -right-2 bg-red-500/95 backdrop-blur-md border border-white/20 text-white rounded-full p-1 hover:bg-red-600 transition-all opacity-0 group-hover:opacity-100 shadow-md hover:shadow-lg cursor-pointer z-10"><Icon name="X" size={12} /></button>
                     </div>
                   ))}
@@ -962,6 +1003,27 @@ export const BuilderFeatureModal: React.FC<BuilderFeatureModalProps> = ({
         title={t('confirm' as any)}
         message={t('confirmDiscardChanges' as any)}
         confirmText={t('discard' as any)}
+        cancelText={t('cancel')}
+        isDestructive={true}
+      />
+      <ConfirmModal
+        isOpen={pendingDeleteMedia !== null}
+        onClose={() => setPendingDeleteMedia(null)}
+        onConfirm={() => {
+          if (pendingDeleteMedia) {
+            if (pendingDeleteMedia.type === 'feature') deleteFeatureMediaLocal(pendingDeleteMedia.index);
+            else deleteStateMediaLocal(pendingDeleteMedia.index);
+          }
+          setPendingDeleteMedia(null);
+        }}
+        title={t('kbDeleteImage' as any)}
+        message={
+          <div className="flex items-start gap-3 text-red-500 bg-red-500/10 p-4 rounded-xl border border-red-500/20">
+            <Icon name="TriangleAlert" size={24} className="shrink-0 mt-0.5" />
+            <p className="text-sm font-medium leading-relaxed">{t('kbConfirmDeleteImage' as any)}</p>
+          </div>
+        }
+        confirmText={t('kbDelete')}
         cancelText={t('cancel')}
         isDestructive={true}
       />

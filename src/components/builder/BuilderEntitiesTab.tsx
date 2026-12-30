@@ -3,7 +3,7 @@ import { Icon } from '../common/Icon';
 import type { DraftKeyData, DraftEntity } from '../../types';
 import { useAutoHideFooter, useTreeDragAndDrop, useSearchAutoScroll } from '../../hooks';
 import { generateId } from '../../utils/builderUtils';
-import { hasCycle } from '../../utils/treeUtils';
+import { hasCycle, canPlaceUnderParent, MAX_TREE_DEPTH } from '../../utils/treeUtils';
 import { BuilderEntityModal } from '../modals';
 import { BuilderListHeader } from './BuilderListHeader';
 import { BuilderListItem } from './BuilderListItem';
@@ -16,6 +16,10 @@ const MemoizedEntityItem = React.memo(({
 }: any) => {
   const checkEntityCycle = (draggedId: string, targetId: string) =>
     hasCycle(dragStateRef.current.draftKey.entities, draggedId, targetId);
+  const canNestEntity = (draggedId: string, newParentId: string | undefined) =>
+    canPlaceUnderParent(dragStateRef.current.draftKey.entities, draggedId, newParentId, MAX_TREE_DEPTH);
+  const getEntityParentId = (targetId: string): string | undefined =>
+    dragStateRef.current.draftKey.entities.find((x: any) => x.id === targetId)?.parentId;
 
   const isDragOverCenter = dragOverId === e.id;
   const isDragOverTop = dragOverId === `before-${e.id}`;
@@ -52,9 +56,16 @@ const MemoizedEntityItem = React.memo(({
           const rect = ev.currentTarget.getBoundingClientRect();
           const y = ev.clientY - rect.top;
           const isExpanded = !isCollapsed && hasChildren;
-          if (y < rect.height * 0.25) { if (dragOverId !== `before-${e.id}`) setDragOverId(`before-${e.id}`); }
-          else if (y > rect.height * 0.75 && !isExpanded) { if (dragOverId !== `after-${e.id}`) setDragOverId(`after-${e.id}`); }
-          else { if (dragOverId !== e.id) setDragOverId(e.id); }
+          if (y < rect.height * 0.25) {
+            if (canNestEntity(draggedItem.id, getEntityParentId(e.id))) { if (dragOverId !== `before-${e.id}`) setDragOverId(`before-${e.id}`); }
+            else setDragOverId(null);
+          } else if (y > rect.height * 0.75 && !isExpanded) {
+            if (canNestEntity(draggedItem.id, getEntityParentId(e.id))) { if (dragOverId !== `after-${e.id}`) setDragOverId(`after-${e.id}`); }
+            else setDragOverId(null);
+          } else {
+            if (canNestEntity(draggedItem.id, e.id)) { if (dragOverId !== e.id) setDragOverId(e.id); }
+            else setDragOverId(null);
+          }
         }
       }}
       onDragLeave={() => setDragOverId(null)}
@@ -65,9 +76,13 @@ const MemoizedEntityItem = React.memo(({
           const rect = ev.currentTarget.getBoundingClientRect();
           const y = ev.clientY - rect.top;
           const isExpanded = !isCollapsed && hasChildren;
-          if (y < rect.height * 0.25) reorderEntities(draggedItem.id, e.id, 'before');
-          else if (y > rect.height * 0.75 && !isExpanded) reorderEntities(draggedItem.id, e.id, 'after');
-          else updateEntity(draggedItem.id, { parentId: e.id });
+          if (y < rect.height * 0.25) {
+            if (canNestEntity(draggedItem.id, getEntityParentId(e.id))) reorderEntities(draggedItem.id, e.id, 'before');
+          } else if (y > rect.height * 0.75 && !isExpanded) {
+            if (canNestEntity(draggedItem.id, getEntityParentId(e.id))) reorderEntities(draggedItem.id, e.id, 'after');
+          } else if (canNestEntity(draggedItem.id, e.id)) {
+            updateEntity(draggedItem.id, { parentId: e.id });
+          }
         }
         setDraggedItem(null);
       }}
@@ -103,9 +118,9 @@ const MemoizedEntityItem = React.memo(({
                 const y = touch.clientY - rect.top;
                 const targetHasChildren = dragStateRef.current.draftKey.entities.some((x: any) => x.parentId === targetId);
                 const isExpanded = !collapsedEntitiesRef.current.has(targetId) && targetHasChildren;
-                if (y < rect.height * 0.25) setDragOverId(`before-${targetId}`);
-                else if (y > rect.height * 0.75 && !isExpanded) setDragOverId(`after-${targetId}`);
-                else setDragOverId(targetId);
+                if (y < rect.height * 0.25) setDragOverId(canNestEntity(draggedItem.id, getEntityParentId(targetId)) ? `before-${targetId}` : null);
+                else if (y > rect.height * 0.75 && !isExpanded) setDragOverId(canNestEntity(draggedItem.id, getEntityParentId(targetId)) ? `after-${targetId}` : null);
+                else setDragOverId(canNestEntity(draggedItem.id, targetId) ? targetId : null);
               }
             }
           } else setDragOverId(null);
@@ -118,9 +133,13 @@ const MemoizedEntityItem = React.memo(({
           if (dragOverId) {
             const targetRawId = dragOverId.replace('before-', '').replace('after-', '');
             if (!checkEntityCycle(draggedItem.id, targetRawId)) {
-              if (dragOverId.startsWith('before-')) reorderEntities(draggedItem.id, targetRawId, 'before');
-              else if (dragOverId.startsWith('after-')) reorderEntities(draggedItem.id, targetRawId, 'after');
-              else if (dragOverId !== draggedItem.id) updateEntity(draggedItem.id, { parentId: dragOverId });
+              if (dragOverId.startsWith('before-')) {
+                if (canNestEntity(draggedItem.id, getEntityParentId(targetRawId))) reorderEntities(draggedItem.id, targetRawId, 'before');
+              } else if (dragOverId.startsWith('after-')) {
+                if (canNestEntity(draggedItem.id, getEntityParentId(targetRawId))) reorderEntities(draggedItem.id, targetRawId, 'after');
+              } else if (dragOverId !== draggedItem.id && canNestEntity(draggedItem.id, dragOverId)) {
+                updateEntity(draggedItem.id, { parentId: dragOverId });
+              }
             }
           }
           setDraggedItem(null); setDragOverId(null);
@@ -440,15 +459,19 @@ export const BuilderEntitiesTab: React.FC<BuilderEntitiesTabProps> = React.memo(
         title={t('kbEntities')}
         icon="Boxes"
         count1={draftKey.entities.length}
+        count1Title={t('kbEntitiesCount' as any).replace('{count}', String(draftKey.entities.length))}
         searchTerm={searchTerm} setSearchTerm={setSearchTerm} searchInputRef={searchInputRef}
         matchCount={matchCount} currentMatchIndex={currentMatchIndex} setCurrentMatchIndex={setCurrentMatchIndex}
         t={t as any}
       />
       <div
         ref={containerRef}
-        className={`panel-content grow p-3 flex flex-col transition-colors ${draggedItem || draggedMedia || isSwiping ? 'overflow-hidden touch-none' : 'overflow-y-auto'}`}
+        className={`panel-content grow p-2 ${draggedItem || draggedMedia || isSwiping ? 'overflow-hidden touch-none' : 'overflow-y-auto'}`}
+        style={{ contain: 'content', willChange: 'auto' }}
       >
-        {renderEntityList()}
+        <div className="p-1 flex flex-col" style={{ willChange: 'auto' }}>
+          {renderEntityList()}
+        </div>
       </div>
 
       <BuilderEntityModal
@@ -456,6 +479,7 @@ export const BuilderEntitiesTab: React.FC<BuilderEntitiesTabProps> = React.memo(
         onClose={() => setSelectedEntityId(null)}
         selectedEntity={selectedEntity}
         t={t as any}
+        addToast={addToast}
         updateEntity={updateEntity}
         duplicateEntity={duplicateEntity}
         setDeleteTarget={setDeleteTarget}

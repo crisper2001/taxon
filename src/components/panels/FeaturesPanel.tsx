@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { Panel } from './Panel';
 import type { KeyData, ChosenFeature } from '../../types';
 import { RenderFeatureNode } from './FeatureNodeRenderer';
@@ -23,14 +23,14 @@ export const FeaturesPanel: React.FC<FeaturesPanelProps> = React.memo(({ keyData
   const hadSearchRef = useRef(false);
   // Note: we require `FeatureNodeRenderer.tsx` to bind data-search-match="true" for full support.
 
-  const handleToggleNode = (id: string) => {
+  const handleToggleNode = useCallback((id: string) => {
     setExpandedNodes(prev => {
       const newSet = new Set(prev);
       if (newSet.has(id)) newSet.delete(id);
       else newSet.add(id);
       return newSet;
     });
-  };
+  }, []);
 
   useEffect(() => {
     if (!searchTerm) {

@@ -13,15 +13,16 @@ interface ImageViewerProps {
 }
 
 export const ImageViewer: React.FC<ImageViewerProps> = ({ media, altText, noImageText, onImageClick, className = '' }) => {
-  const { t } = useAppContext();
+  const { t, lang } = useAppContext();
+  const isRtl = lang === 'ar' || lang === 'he';
   const [currentImageIndex, setCurrentImageIndex] = useState(0);
   const thumbnailsContainerRef = useRef<HTMLDivElement>(null);
 
   const { swipeOffset, isSwiping, handleTouchStart: swipeStart, handleTouchMove: swipeMove, handleTouchEnd: swipeEnd } = useSwipe(
-    () => setCurrentImageIndex((prev) => prev < media.length - 1 ? prev + 1 : prev),
-    () => setCurrentImageIndex((prev) => prev > 0 ? prev - 1 : prev),
-    currentImageIndex === 0,
-    currentImageIndex === media.length - 1,
+    () => setCurrentImageIndex((prev) => isRtl ? (prev > 0 ? prev - 1 : prev) : (prev < media.length - 1 ? prev + 1 : prev)),
+    () => setCurrentImageIndex((prev) => isRtl ? (prev < media.length - 1 ? prev + 1 : prev) : (prev > 0 ? prev - 1 : prev)),
+    isRtl ? currentImageIndex === media.length - 1 : currentImageIndex === 0,
+    isRtl ? currentImageIndex === 0 : currentImageIndex === media.length - 1,
     { preventDefault: false }
   );
 
@@ -103,7 +104,7 @@ export const ImageViewer: React.FC<ImageViewerProps> = ({ media, altText, noImag
         <div
           className="flex h-full w-full"
           style={{
-            transform: `translateX(calc(-${currentImageIndex * 100}% + ${swipeOffset}px))`,
+            transform: `translateX(calc(${isRtl ? '' : '-'}${currentImageIndex * 100}% + ${swipeOffset}px))`,
             transition: isSwiping ? 'none' : 'transform 0.3s cubic-bezier(0.4, 0, 0.2, 1)',
             willChange: 'transform'
           }}

@@ -1,5 +1,5 @@
 import React, { useRef } from 'react';
-import { hasCycle } from '../utils/treeUtils';
+import { hasCycle, canPlaceUnderParent, MAX_TREE_DEPTH } from '../utils/treeUtils';
 
 interface UseTreeDragAndDropProps<T> {
     items: T[];
@@ -11,17 +11,19 @@ interface UseTreeDragAndDropProps<T> {
     dataAttribute: string;
     onMoveItem: (draggedId: string, newParentId?: string) => void;
     ghostRef: React.RefObject<HTMLDivElement | null>;
+    maxDepth?: number;
 }
 
 export const useTreeDragAndDrop = <T extends { id: string; parentId?: string }>({
     items, draggedItem, setDraggedItem, dragOverId, setDragOverId,
-    itemType, dataAttribute, onMoveItem, ghostRef
+    itemType, dataAttribute, onMoveItem, ghostRef, maxDepth = MAX_TREE_DEPTH
 }: UseTreeDragAndDropProps<T>) => {
     const touchTimeout = useRef<NodeJS.Timeout | null>(null);
     const lastTouchPos = useRef({ x: 0, y: 0 });
     const initialTouchPos = useRef({ x: 0, y: 0 });
 
     const isCycle = (draggedId: string, targetId: string) => hasCycle(items, draggedId, targetId);
+    const canNestUnder = (draggedId: string, targetId: string) => canPlaceUnderParent(items, draggedId, targetId, maxDepth);
 
     const onDragStart = (e: React.DragEvent, id: string) => {
         e.stopPropagation();
@@ -37,7 +39,7 @@ export const useTreeDragAndDrop = <T extends { id: string; parentId?: string }>(
         e.preventDefault();
         e.stopPropagation();
         if (draggedItem?.type === itemType && draggedItem.id !== id) {
-            if (!isCycle(draggedItem.id, id) && dragOverId !== id) setDragOverId(id);
+            if (canNestUnder(draggedItem.id, id) && dragOverId !== id) setDragOverId(id);
         }
     };
 
@@ -49,7 +51,7 @@ export const useTreeDragAndDrop = <T extends { id: string; parentId?: string }>(
         e.preventDefault();
         e.stopPropagation();
         setDragOverId(null);
-        if (draggedItem?.type === itemType && draggedItem.id !== id && !isCycle(draggedItem.id, id)) {
+        if (draggedItem?.type === itemType && draggedItem.id !== id && canNestUnder(draggedItem.id, id)) {
             onMoveItem(draggedItem.id, id);
         }
         setDraggedItem(null);
@@ -92,7 +94,7 @@ export const useTreeDragAndDrop = <T extends { id: string; parentId?: string }>(
 
         if (targetNode) {
             const targetId = targetNode.getAttribute(dataAttribute);
-            if (targetId && targetId !== id && !isCycle(draggedItem.id, targetId) && dragOverId !== targetId) setDragOverId(targetId);
+            if (targetId && targetId !== id && canNestUnder(draggedItem.id, targetId) && dragOverId !== targetId) setDragOverId(targetId);
         } else if (targetRoot) {
             if (dragOverId !== 'root') setDragOverId('root');
         } else if (dragOverId) setDragOverId(null);
@@ -102,7 +104,7 @@ export const useTreeDragAndDrop = <T extends { id: string; parentId?: string }>(
         if (touchTimeout.current) clearTimeout(touchTimeout.current);
         if (draggedItem) {
             if (e.cancelable) e.preventDefault();
-            if (dragOverId && dragOverId !== 'root' && dragOverId !== id) onMoveItem(draggedItem.id, dragOverId);
+            if (dragOverId && dragOverId !== 'root' && dragOverId !== id && canNestUnder(draggedItem.id, dragOverId)) onMoveItem(draggedItem.id, dragOverId);
             else if (dragOverId === 'root') onMoveItem(draggedItem.id, undefined);
             setDraggedItem(null);
             setDragOverId(null);

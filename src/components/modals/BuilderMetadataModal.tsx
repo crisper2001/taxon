@@ -12,8 +12,9 @@ interface BuilderMetadataModalProps {
   draftKey: DraftKeyData;
   updateDraftKey: (updater: (prev: DraftKeyData) => DraftKeyData) => void;
   t: (key: string) => string;
+  addToast: (message: string) => void;
 }
-export const BuilderMetadataModal: React.FC<BuilderMetadataModalProps> = ({ isOpen, onClose, draftKey, updateDraftKey, t }) => {
+export const BuilderMetadataModal: React.FC<BuilderMetadataModalProps> = ({ isOpen, onClose, draftKey, updateDraftKey, t, addToast }) => {
   const [localTitle, setLocalTitle] = useState(draftKey.title);
   const [localAuthors, setLocalAuthors] = useState(draftKey.authors);
   const [localDescription, setLocalDescription] = useState(draftKey.description || '');
@@ -41,7 +42,7 @@ export const BuilderMetadataModal: React.FC<BuilderMetadataModalProps> = ({ isOp
       authors: localAuthors,
       description: localDescription
     }));
-    onClose();
+    addToast(t('kbMetadataSaved' as any));
   };
 
   const handleClose = () => {
@@ -57,17 +58,19 @@ export const BuilderMetadataModal: React.FC<BuilderMetadataModalProps> = ({ isOp
       <div className="flex flex-col max-h-[70vh] bg-bg/80 backdrop-blur-sm rounded-b-3xl overflow-hidden">
         <div className="grow overflow-y-auto p-7 flex flex-col gap-4">
           <div className="flex flex-col gap-4 bg-panel-bg/50 backdrop-blur-sm p-4 rounded-2xl border border-white/20 dark:border-white/10 shadow-inner shrink-0 min-w-0">
-            <label className="flex flex-col gap-1.5 min-w-0">
-              <span className="text-sm font-semibold opacity-80 text-left">
-                {t('kbTitle')} <span className="text-red-500 font-bold">*</span>
-              </span>
-              <input
-                type="text"
-                value={localTitle}
-                maxLength={200}
-                onChange={e => setLocalTitle(e.target.value)}
-                className={`input-base text-lg font-medium ${isTitleEmpty ? 'border-red-500/50 focus:border-red-500 focus:ring-red-500/20' : ''}`}
-              />
+            <div className="flex flex-col gap-1.5 min-w-0">
+              <label className="flex flex-col gap-1.5 min-w-0">
+                <span className="text-sm font-semibold opacity-80 text-left">
+                  {t('kbTitle')} <span className="text-red-500 font-bold">*</span>
+                </span>
+                <input
+                  type="text"
+                  value={localTitle}
+                  maxLength={200}
+                  onChange={e => setLocalTitle(e.target.value)}
+                  className={`input-base text-lg font-medium ${isTitleEmpty ? 'border-red-500/50 focus:border-red-500 focus:ring-red-500/20' : ''}`}
+                />
+              </label>
               <div className="flex justify-between items-start mt-1 min-h-[1.25rem]">
                 {isTitleEmpty ? (
                   <span className="text-xs text-red-500 font-semibold text-left">
@@ -80,29 +83,31 @@ export const BuilderMetadataModal: React.FC<BuilderMetadataModalProps> = ({ isOp
                   {localTitle.length} / 200
                 </span>
               </div>
-            </label>
-            <label className="flex flex-col gap-1.5 min-w-0">
-              <span className="text-sm font-semibold opacity-80 text-left">
-                {t('kbAuthors')}
-              </span>
-              <input
-                type="text"
-                value={localAuthors}
-                maxLength={200}
-                onChange={e => setLocalAuthors(e.target.value)}
-                className="input-base"
-              />
+            </div>
+            <div className="flex flex-col gap-1.5 min-w-0">
+              <label className="flex flex-col gap-1.5 min-w-0">
+                <span className="text-sm font-semibold opacity-80 text-left">
+                  {t('kbAuthors')}
+                </span>
+                <input
+                  type="text"
+                  value={localAuthors}
+                  maxLength={200}
+                  onChange={e => setLocalAuthors(e.target.value)}
+                  className="input-base"
+                />
+              </label>
               <div className="flex justify-end mt-1">
                 <span className="text-xs font-normal opacity-60">
                   {localAuthors.length} / 200
                 </span>
               </div>
-            </label>
+            </div>
             <div className="relative flex flex-col min-w-0 w-full">
               <MarkdownInput
                 label={t('kbDescription')}
                 value={localDescription}
-                maxLength={2000}
+                maxLength={5000}
                 onChange={val => setLocalDescription(val)}
                 rows={6}
               />
@@ -114,10 +119,12 @@ export const BuilderMetadataModal: React.FC<BuilderMetadataModalProps> = ({ isOp
           <button
             onClick={handleSave}
             disabled={!hasChanges || isTitleEmpty}
-            className="w-full md:w-auto justify-center px-5 py-2.5 rounded-xl font-bold text-white shadow-md hover:shadow-lg transition-all duration-300 cursor-pointer flex items-center gap-2 border border-white/20 bg-accent/95 backdrop-blur-md hover:bg-accent-hover disabled:opacity-50 disabled:cursor-not-allowed"
+            title={t('save')}
+            aria-label={t('save')}
+            className="justify-center p-2.5 sm:px-5 sm:py-2.5 rounded-xl font-bold text-white shadow-md hover:shadow-lg transition-all duration-300 cursor-pointer flex items-center gap-2 border border-white/20 bg-accent/95 backdrop-blur-md hover:bg-accent-hover disabled:opacity-50 disabled:cursor-not-allowed"
           >
             <Icon name="Save" size={16} />
-            {t('save')}
+            <span className="hidden sm:inline">{t('save')}</span>
           </button>
         </div>
       </div>

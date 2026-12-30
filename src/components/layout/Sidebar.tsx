@@ -18,7 +18,7 @@ interface SidebarProps {
 }
 
 export const Sidebar: React.FC<SidebarProps> = ({ isOpen, onClose, onExit, actions }) => {
-  const { t, triggerImport, openPreferences, closeKey } = useAppContext();
+  const { t, triggerImport, openPreferences, closeKey, isTestingKey, returnToBuilder } = useAppContext();
 
   const handleExit = () => {
     if (onExit) onExit();
@@ -26,9 +26,9 @@ export const Sidebar: React.FC<SidebarProps> = ({ isOpen, onClose, onExit, actio
     onClose();
   };
 
-  const defaultActions: SidebarAction[] = [
-    { icon: 'FolderOpen', label: t('openNativeKey'), onClick: triggerImport }
-  ];
+  const defaultActions: SidebarAction[] = isTestingKey
+    ? [{ icon: 'ArrowLeft', label: t('returnToBuilder' as any), onClick: returnToBuilder, iconClass: 'text-accent' }]
+    : [{ icon: 'FolderOpen', label: t('openNativeKey'), onClick: triggerImport }];
 
   const displayActions = actions || defaultActions;
 

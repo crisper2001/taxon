@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, useMemo } from 'react';
+import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
 import { Panel } from './Panel';
 import { Icon, type IconName } from '../common/Icon';
 import type { Media, EntityNode } from '../../types';
@@ -76,14 +76,14 @@ export const EntitiesPanel: React.FC<EntitiesPanelProps> = React.memo(({ title, 
 
   useSearchAutoScroll(containerRef, searchTerm, matchingIds, currentMatchIndex, setCurrentMatchIndex, setMatchCount);
 
-  const handleToggleNode = (id: string) => {
+  const handleToggleNode = useCallback((id: string) => {
     setExpandedNodes(prev => {
       const newSet = new Set(prev);
       if (newSet.has(id)) newSet.delete(id);
       else newSet.add(id);
       return newSet;
     });
-  };
+  }, [setExpandedNodes]);
 
   const countEntities = (nodes: EntityNode[]): number => {
     let entityCount = 0;
@@ -125,9 +125,12 @@ export const EntitiesPanel: React.FC<EntitiesPanelProps> = React.memo(({ title, 
     <div
       className={`hidden md:block transition-opacity duration-300 p-2 ${isFooterVisible ? 'opacity-100' : 'opacity-0 pointer-events-none'}`}
     >
-      <div className="view-controls flex items-center bg-header-bg rounded-md p-0.5 shadow-lg">
-        <button onClick={() => setView('list')} title={t('listView')} className={`p-1.5 rounded transition-colors duration-200 ${view === 'list' ? 'bg-accent text-white' : 'hover:bg-hover-bg'} cursor-pointer`}><Icon name="List" size={16} /></button>
-        <button onClick={() => setView('grid')} title={t('gridView')} className={`p-1.5 rounded transition-colors duration-200 ${view === 'grid' ? 'bg-accent text-white' : 'hover:bg-hover-bg'} cursor-pointer`}><Icon name="LayoutGrid" className="w-4 h-4" /></button>
+      <div className="view-controls relative flex items-center bg-header-bg/90 backdrop-blur-md p-1 rounded-full border border-black/5 dark:border-white/10 shadow-lg">
+        <div
+          className={`absolute left-1 top-1 bottom-1 w-8 bg-panel-bg rounded-full shadow-sm transition-transform duration-300 ease-out pointer-events-none ${view === 'grid' ? 'translate-x-full' : 'translate-x-0'}`}
+        />
+        <button onClick={() => setView('list')} title={t('listView')} className={`relative z-10 flex items-center justify-center w-8 h-7 rounded-full transition-colors duration-300 cursor-pointer ${view === 'list' ? 'text-accent' : 'text-gray-500 hover:text-text'}`}><Icon name="List" size={16} /></button>
+        <button onClick={() => setView('grid')} title={t('gridView')} className={`relative z-10 flex items-center justify-center w-8 h-7 rounded-full transition-colors duration-300 cursor-pointer ${view === 'grid' ? 'text-accent' : 'text-gray-500 hover:text-text'}`}><Icon name="LayoutGrid" size={16} /></button>
       </div>
     </div>
   );
@@ -227,7 +230,7 @@ const RenderEntityNode: React.FC<RenderEntityNodeProps> = (props) => {
   return <EntityLeafNode {...props} />;
 };
 
-const EntityGroupNode: React.FC<RenderEntityNodeProps> = ({ node, mediaMap, onEntityClick, view, t, expandedNodes, onToggleNode, matchingIds, directMatches, indirectMatches, uncertainMatchIds, misinterpretedMatchIds, depth = 0, onNavigateInto }) => {
+const EntityGroupNode = React.memo<RenderEntityNodeProps>(({ node, mediaMap, onEntityClick, view, t, expandedNodes, onToggleNode, matchingIds, directMatches, indirectMatches, uncertainMatchIds, misinterpretedMatchIds, depth = 0, onNavigateInto }) => {
   const isSearching = matchingIds !== null;
   const isSearchMatch = isSearching && matchingIds.has(node.id);
   const isSearchDimmed = isSearching && !isSearchMatch;
@@ -269,7 +272,7 @@ const EntityGroupNode: React.FC<RenderEntityNodeProps> = ({ node, mediaMap, onEn
 
   return (
     <div className={`entity-group transition-opacity duration-200 ${isList ? '' : 'h-full'}`}>
-      <div data-search-match={isSearchMatch ? "true" : undefined} onClick={handleRowClick} className={`flex gap-2 p-1.5 rounded-xl transition-all duration-300 group/item border border-transparent relative ${isList ? 'items-center' : 'flex-col items-center text-center h-full'} ${isSearchDimmed ? 'opacity-30' : ''} ${isSearchMatch ? 'bg-accent/20 shadow-inner' : ''} ${isFilterDimmed ? 'opacity-50' : ''} ${!isList || hasChildren ? 'cursor-pointer hover:bg-hover-bg/80 hover:shadow-md hover:backdrop-blur-sm' : ''} data-[search-active=true]:ring-2 data-[search-active=true]:ring-accent`} style={isList ? { paddingLeft: `calc(${1.5 + depth * 1.5}rem + 0.5rem)` } : {}}>
+      <div data-search-match={isSearchMatch ? "true" : undefined} onClick={handleRowClick} className={`flex gap-2 p-1.5 rounded-xl transition-[background-color,box-shadow,opacity,border-color] duration-300 group/item border border-transparent relative ${isList ? 'items-center' : 'flex-col items-center text-center h-full'} ${isSearchDimmed ? 'opacity-30' : ''} ${isSearchMatch ? 'bg-accent/20 shadow-inner' : ''} ${isFilterDimmed ? 'opacity-50' : ''} ${!isList || hasChildren ? 'cursor-pointer shadow-none hover:bg-hover-bg/80 hover:shadow-md' : ''} data-[search-active=true]:ring-2 data-[search-active=true]:ring-accent`} style={isList ? { paddingLeft: `calc(${1.5 + depth * 1.5}rem + 0.5rem)` } : {}}>
         {isList && node.children && node.children.length > 0 && (
           <button onClick={(e) => { e.stopPropagation(); onToggleNode(node.id); }} className={`flex items-center justify-center rounded-md cursor-pointer absolute z-20 transition-colors w-7 h-7 text-gray-500 hover:bg-black/10 dark:hover:bg-white/10 top-1/2 -translate-y-1/2`} style={{ left: `calc(${depth * 1.5}rem)` }}>
             <Icon name="ChevronRight" size={isList ? 16 : 20} className={`transition-transform duration-200 ${isExpanded ? 'rotate-90' : ''}`} />
@@ -311,7 +314,7 @@ const EntityGroupNode: React.FC<RenderEntityNodeProps> = ({ node, mediaMap, onEn
       )}
     </div>
   );
-};
+});
 
 const EntityLeafNode = React.memo<RenderEntityNodeProps>(({ node, mediaMap, onEntityClick, view, t, expandedNodes, onToggleNode, matchingIds, directMatches, indirectMatches, uncertainMatchIds, misinterpretedMatchIds, depth = 0, onNavigateInto }) => {
   const isSearching = matchingIds !== null;
@@ -337,7 +340,7 @@ const EntityLeafNode = React.memo<RenderEntityNodeProps>(({ node, mediaMap, onEn
       key={node.id}
       onClick={() => onEntityClick(node.id)}
       data-search-match={isSearchMatch ? "true" : undefined}
-      className={`entity-item flex gap-2 p-1.5 rounded-xl cursor-pointer hover:bg-hover-bg/80 hover:shadow-md hover:backdrop-blur-sm transition-all duration-300 group/item border border-transparent relative ${isList ? 'items-center' : 'flex-col items-center text-center h-full'} ${isSearchDimmed ? 'opacity-30' : ''} ${isSearchMatch ? 'bg-accent/20 shadow-inner' : ''} ${isFilterDimmed ? 'opacity-50' : ''} data-[search-active=true]:ring-2 data-[search-active=true]:ring-accent`}
+      className={`entity-item flex gap-2 p-1.5 rounded-xl cursor-pointer shadow-none hover:bg-hover-bg/80 hover:shadow-md transition-[background-color,box-shadow,opacity,border-color] duration-300 group/item border border-transparent relative ${isList ? 'items-center' : 'flex-col items-center text-center h-full'} ${isSearchDimmed ? 'opacity-30' : ''} ${isSearchMatch ? 'bg-accent/20 shadow-inner' : ''} ${isFilterDimmed ? 'opacity-50' : ''} data-[search-active=true]:ring-2 data-[search-active=true]:ring-accent`}
       style={isList ? { paddingLeft: `calc(${1.5 + depth * 1.5}rem + 0.5rem)` } : {}}
     >
       {hasMedia ? (

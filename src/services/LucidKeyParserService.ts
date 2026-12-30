@@ -179,9 +179,12 @@ export class LucidKeyParser {
     const node: FeatureNode = { id, name: feature.name, type: feature.type, isState: feature.isState, children: [] };
     const childrenContainer = xmlNode.querySelector(':scope > nodes');
     if (childrenContainer) {
-      node.children = Array.from(childrenContainer.children)
+      const children = Array.from(childrenContainer.children)
         .map(childNode => this.buildFeatureNode(childNode, allFeatures))
         .filter((child): child is FeatureNode => child !== null);
+      const childFeatures = children.filter(c => !c.isState);
+      const childStates = children.filter(c => c.isState);
+      node.children = [...childFeatures, ...childStates];
     }
     return node;
   }
@@ -208,10 +211,14 @@ export class LucidKeyParser {
       if (node.type === 'numeric') {
         count++;
       }
-      // Case 2: The node is a categorical feature (i.e., its children are states). Count it.
-      // We don't recurse into its children because they are states, not features.
-      else if (node.children?.length && node.children[0].isState) {
+      // Case 2: The node is a categorical feature (i.e., its children include states). Count it.
+      // We don't recurse into its state children because they are states, not features.
+      else if (node.children?.length && node.children.some(c => c.isState)) {
         count++;
+        const childFeatures = node.children.filter(c => !c.isState);
+        if (childFeatures.length > 0) {
+          count += this.countAvailableFeatures(childFeatures);
+        }
       }
       // Case 3: The node is a grouping node (its children are other features).
       // Don't count the group itself, but recurse to find features within it.
@@ -409,6 +416,22 @@ export class LucidKeyParser {
       featureNodes.set(f.id, featureNode);
     });
 
+    // Pass 1: link child features to their parent feature (or root) so child features always come before states
+    draftKey.features.forEach(f => {
+      const featureNode = featureNodes.get(f.id)!;
+      if (f.parentId && featureNodes.has(f.parentId)) {
+        const parentNode = featureNodes.get(f.parentId)!;
+        parentNode.children.push(featureNode);
+        const parentFeature = keyData.allFeatures.get(f.parentId);
+        if (parentFeature) {
+          keyData.allFeatures.get(f.id)!.parentName = parentFeature.name;
+        }
+      } else {
+        keyData.featureTree.push(featureNode);
+      }
+    });
+
+    // Pass 2: append states (after child features) and populate entity scores/profiles
     draftKey.features.forEach(f => {
       const featureNode = featureNodes.get(f.id)!;
       if (f.type === 'state') {
@@ -449,17 +472,6 @@ export class LucidKeyParser {
             keyData.entityProfiles.get(e.id)?.characteristics.push({ text: `${score.min} - ${score.max}`, parent: f.name, type: 'numeric' });
           }
         });
-      }
-
-      if (f.parentId && featureNodes.has(f.parentId)) {
-        const parentNode = featureNodes.get(f.parentId)!;
-        parentNode.children.push(featureNode);
-        const parentFeature = keyData.allFeatures.get(f.parentId);
-        if (parentFeature) {
-          keyData.allFeatures.get(f.id)!.parentName = parentFeature.name;
-        }
-      } else {
-        keyData.featureTree.push(featureNode);
       }
     });
 

@@ -4,7 +4,7 @@ import type { DraftKeyData, DraftFeature } from '../../types';
 import { ConfirmModal, BuilderFeatureModal } from '../modals';
 import { useAutoHideFooter, useTreeDragAndDrop, useSearchAutoScroll } from '../../hooks';
 import { generateId, getDefaultStateValues } from '../../utils/builderUtils';
-import { hasCycle } from '../../utils/treeUtils';
+import { hasCycle, canPlaceUnderParent, MAX_TREE_DEPTH } from '../../utils/treeUtils';
 import { BuilderListHeader } from './BuilderListHeader';
 import { BuilderListItem } from './BuilderListItem';
 
@@ -16,6 +16,10 @@ const MemoizedFeatureItem = React.memo(({
 }: any) => {
   const checkFeatureCycle = (draggedId: string, targetId: string) =>
     hasCycle(dragStateRef.current.draftKey.features, draggedId, targetId);
+  const canNestFeature = (draggedId: string, newParentId: string | undefined) =>
+    canPlaceUnderParent(dragStateRef.current.draftKey.features, draggedId, newParentId, MAX_TREE_DEPTH);
+  const getFeatureParentId = (targetId: string): string | undefined =>
+    dragStateRef.current.draftKey.features.find((x: any) => x.id === targetId)?.parentId;
 
   const iconName = f.type === 'state' ? 'Tag' : 'Hash';
   const isDragOverCenter = dragOverId === f.id;
@@ -67,9 +71,16 @@ const MemoizedFeatureItem = React.memo(({
           const rect = e.currentTarget.getBoundingClientRect();
           const y = e.clientY - rect.top;
           const isExpanded = !isCollapsed && hasChildren;
-          if (y < rect.height * 0.25) { if (dragOverId !== `before-${f.id}`) setDragOverId(`before-${f.id}`); }
-          else if (y > rect.height * 0.75 && !isExpanded) { if (dragOverId !== `after-${f.id}`) setDragOverId(`after-${f.id}`); }
-          else { if (dragOverId !== f.id) setDragOverId(f.id); }
+          if (y < rect.height * 0.25) {
+            if (canNestFeature(draggedItemId, getFeatureParentId(f.id))) { if (dragOverId !== `before-${f.id}`) setDragOverId(`before-${f.id}`); }
+            else setDragOverId(null);
+          } else if (y > rect.height * 0.75 && !isExpanded) {
+            if (canNestFeature(draggedItemId, getFeatureParentId(f.id))) { if (dragOverId !== `after-${f.id}`) setDragOverId(`after-${f.id}`); }
+            else setDragOverId(null);
+          } else {
+            if (canNestFeature(draggedItemId, f.id)) { if (dragOverId !== f.id) setDragOverId(f.id); }
+            else setDragOverId(null);
+          }
         }
       }}
       onDragLeave={() => featureTreeDnd.onDragLeave(f.id)}
@@ -83,9 +94,13 @@ const MemoizedFeatureItem = React.memo(({
           const rect = e.currentTarget.getBoundingClientRect();
           const y = e.clientY - rect.top;
           const isExpanded = !isCollapsed && hasChildren;
-          if (y < rect.height * 0.25) reorderFeatures(draggedItemId, f.id, 'before');
-          else if (y > rect.height * 0.75 && !isExpanded) reorderFeatures(draggedItemId, f.id, 'after');
-          else updateFeature(draggedItemId, { parentId: f.id });
+          if (y < rect.height * 0.25) {
+            if (canNestFeature(draggedItemId, getFeatureParentId(f.id))) reorderFeatures(draggedItemId, f.id, 'before');
+          } else if (y > rect.height * 0.75 && !isExpanded) {
+            if (canNestFeature(draggedItemId, getFeatureParentId(f.id))) reorderFeatures(draggedItemId, f.id, 'after');
+          } else if (canNestFeature(draggedItemId, f.id)) {
+            updateFeature(draggedItemId, { parentId: f.id });
+          }
         }
         setDraggedItem(null);
       }}
@@ -129,9 +144,9 @@ const MemoizedFeatureItem = React.memo(({
               const targetDraftFeat = dragStateRef.current.draftKey.features.find((x: any) => x.id === targetId);
               const targetHasChildren = dragStateRef.current.draftKey.features.some((x: any) => x.parentId === targetId) || (targetDraftFeat?.type === 'state' && (targetDraftFeat.states?.length || 0) > 0);
               const isExpanded = !collapsedFeaturesRef.current.has(targetId) && targetHasChildren;
-              if (y < rect.height * 0.25) setDragOverId(`before-${targetId}`);
-              else if (y > rect.height * 0.75 && !isExpanded) setDragOverId(`after-${targetId}`);
-              else setDragOverId(targetId);
+              if (y < rect.height * 0.25) setDragOverId(canNestFeature(draggedItemId, getFeatureParentId(targetId)) ? `before-${targetId}` : null);
+              else if (y > rect.height * 0.75 && !isExpanded) setDragOverId(canNestFeature(draggedItemId, getFeatureParentId(targetId)) ? `after-${targetId}` : null);
+              else setDragOverId(canNestFeature(draggedItemId, targetId) ? targetId : null);
             }
             }
           } else setDragOverId(null);
@@ -144,9 +159,13 @@ const MemoizedFeatureItem = React.memo(({
           if (dragOverId) {
             const targetRawId = dragOverId.replace('before-', '').replace('after-', '');
             if (!checkFeatureCycle(draggedItemId, targetRawId)) {
-              if (dragOverId.startsWith('before-')) reorderFeatures(draggedItemId, targetRawId, 'before');
-              else if (dragOverId.startsWith('after-')) reorderFeatures(draggedItemId, targetRawId, 'after');
-              else if (dragOverId !== draggedItemId) updateFeature(draggedItemId, { parentId: dragOverId });
+              if (dragOverId.startsWith('before-')) {
+                if (canNestFeature(draggedItemId, getFeatureParentId(targetRawId))) reorderFeatures(draggedItemId, targetRawId, 'before');
+              } else if (dragOverId.startsWith('after-')) {
+                if (canNestFeature(draggedItemId, getFeatureParentId(targetRawId))) reorderFeatures(draggedItemId, targetRawId, 'after');
+              } else if (dragOverId !== draggedItemId && canNestFeature(draggedItemId, dragOverId)) {
+                updateFeature(draggedItemId, { parentId: dragOverId });
+              }
             }
           }
           setDraggedItem(null); setDragOverId(null);
@@ -855,18 +874,21 @@ export const BuilderFeaturesTab: React.FC<BuilderFeaturesTabProps> = React.memo(
         title={t('kbFeatures')}
         icon="Tags"
         count1={draftKey.features.length}
-        count1Title={t('kbFeatures')}
+        count1Title={t('kbFeaturesCount' as any).replace('{count}', String(draftKey.features.length))}
         count2={draftKey.features.reduce((acc, f) => acc + (f.type === 'state' ? f.states.length : 0), 0)}
-        count2Title={t('kbStates')}
+        count2Title={t('kbStatesCount' as any).replace('{count}', String(draftKey.features.reduce((acc, f) => acc + (f.type === 'state' ? f.states.length : 0), 0)))}
         searchTerm={searchTerm} setSearchTerm={setSearchTerm} searchInputRef={searchInputRef}
         matchCount={matchCount} currentMatchIndex={currentMatchIndex} setCurrentMatchIndex={setCurrentMatchIndex}
         t={t as any}
       />
       <div
         ref={containerRef}
-        className={`panel-content grow p-3 flex flex-col transition-colors ${draggedItem || draggedMedia || draggedValue || isSwiping ? 'overflow-hidden touch-none' : 'overflow-y-auto'}`}
+        className={`panel-content grow p-2 ${draggedItem || draggedMedia || draggedValue || isSwiping ? 'overflow-hidden touch-none' : 'overflow-y-auto'}`}
+        style={{ contain: 'content', willChange: 'auto' }}
       >
-        {renderFeatureList()}
+        <div className="p-1 flex flex-col" style={{ willChange: 'auto' }}>
+          {renderFeatureList()}
+        </div>
       </div>
 
       <BuilderFeatureModal
@@ -877,6 +899,7 @@ export const BuilderFeaturesTab: React.FC<BuilderFeaturesTabProps> = React.memo(
         selectedStateParent={selectedStateParent}
         setSelectedFeatureId={setSelectedFeatureId}
         t={t as any}
+        addToast={addToast}
         updateFeature={updateFeature}
         duplicateFeature={duplicateFeature}
         setDeleteTarget={setDeleteTarget}

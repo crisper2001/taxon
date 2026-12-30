@@ -27,7 +27,8 @@ interface KeyBuilderProps {
 
 export const KeyBuilder: React.FC<KeyBuilderProps> = ({ onExit, initialData, builderStateRef, onChange, onTestKey, onNewKey }) => {
   const appContext = useAppContext();
-  const { t, triggerOpenNativeJson, isAiPanelVisible, setAiPanelVisible, openPreferences, addToast } = appContext;
+  const { t, triggerOpenNativeJson, isAiPanelVisible, setAiPanelVisible, openPreferences, addToast, lang } = appContext;
+  const isRtl = lang === 'ar' || lang === 'he';
   const [activeTab, setActiveTab] = useState<'features' | 'entities' | 'scoring'>('features');
   const [showMetadataModal, setShowMetadataModal] = useState(false);
   const [isSidebarOpen, setSidebarOpen] = useState(false);
@@ -280,15 +281,25 @@ export const KeyBuilder: React.FC<KeyBuilderProps> = ({ onExit, initialData, bui
 
   const { swipeOffset, isSwiping, handleTouchStart, handleTouchMove, handleTouchEnd, handleTouchCancel } = useSwipe(
     () => {
-      if (activeTab === 'features') setActiveTab('entities');
-      else if (activeTab === 'entities') setActiveTab('scoring');
+      if (isRtl) {
+        if (activeTab === 'scoring') setActiveTab('entities');
+        else if (activeTab === 'entities') setActiveTab('features');
+      } else {
+        if (activeTab === 'features') setActiveTab('entities');
+        else if (activeTab === 'entities') setActiveTab('scoring');
+      }
     },
     () => {
-      if (activeTab === 'scoring') setActiveTab('entities');
-      else if (activeTab === 'entities') setActiveTab('features');
+      if (isRtl) {
+        if (activeTab === 'features') setActiveTab('entities');
+        else if (activeTab === 'entities') setActiveTab('scoring');
+      } else {
+        if (activeTab === 'scoring') setActiveTab('entities');
+        else if (activeTab === 'entities') setActiveTab('features');
+      }
     },
-    activeTab === 'features',
-    activeTab === 'scoring'
+    isRtl ? activeTab === 'scoring' : activeTab === 'features',
+    isRtl ? activeTab === 'features' : activeTab === 'scoring'
   );
 
   const validateDraftKey = (draft: DraftKeyData): boolean => {
@@ -324,6 +335,7 @@ export const KeyBuilder: React.FC<KeyBuilderProps> = ({ onExit, initialData, bui
     const saved = await saveJsonFile(fileName, draftKey);
     if (saved) {
       setHistoryState(prev => ({ ...prev, savedHistoryIndex: prev.historyIndex }));
+      addToast(t('kbKeySaved' as any));
     }
     return saved;
   };
@@ -476,10 +488,20 @@ export const KeyBuilder: React.FC<KeyBuilderProps> = ({ onExit, initialData, bui
     if (selectedFeatureId === id || featureToDelete?.states.some(s => s.id === selectedFeatureId)) {
       setSelectedFeatureId(null);
     }
-    addToast(t('kbFeatureDeleted' as any));
+    const featureName = featureToDelete?.name || t('kbUnnamedFeature');
+    addToast(t('kbFeatureDeleted' as any).replace('{name}', featureName));
+    if (featureToDelete?.states?.length) {
+      featureToDelete.states.forEach(s => {
+        const stateName = s.name || t('kbStateName' as any) || 'Unnamed State';
+        addToast(t('kbStateDeleted' as any).replace('{name}', stateName));
+      });
+    }
   };
 
   const deleteState = (featureId: string, stateId: string) => {
+    const parentFeature = draftKey.features.find(f => f.id === featureId);
+    const stateToDelete = parentFeature?.states.find(s => s.id === stateId);
+    const stateName = stateToDelete?.name || t('kbStateName' as any) || 'Unnamed State';
     updateDraftKey(prev => ({
       ...prev,
       features: prev.features.map(f => {
@@ -495,17 +517,37 @@ export const KeyBuilder: React.FC<KeyBuilderProps> = ({ onExit, initialData, bui
       })
     }));
     if (selectedFeatureId === stateId) setSelectedFeatureId(null);
-    addToast(t('kbStateDeleted' as any));
+    addToast(t('kbStateDeleted' as any).replace('{name}', stateName));
   };
 
   const deleteEntity = (id: string) => {
+    const entityToDelete = draftKey.entities.find(e => e.id === id);
+    const entityName = entityToDelete?.name || t('kbUnnamedEntity');
     updateDraftKey(prev => ({
       ...prev,
       entities: prev.entities.filter(e => e.id !== id).map(e => e.parentId === id ? { ...e, parentId: undefined } : e)
     }));
     if (selectedEntityId === id) setSelectedEntityId(null);
-    addToast(t('kbEntityDeleted' as any));
+    addToast(t('kbEntityDeleted' as any).replace('{name}', entityName));
   };
+
+  const lastDeleteTargetRef = useRef(deleteTarget);
+  if (deleteTarget) lastDeleteTargetRef.current = deleteTarget;
+  const displayDeleteTarget = deleteTarget || lastDeleteTargetRef.current;
+
+  const deleteTargetName = displayDeleteTarget ? (
+    displayDeleteTarget.type === 'feature'
+      ? (draftKey.features.find(f => f.id === displayDeleteTarget.id)?.name || t('kbUnnamedFeature'))
+      : displayDeleteTarget.type === 'state'
+        ? (draftKey.features.find(f => f.id === displayDeleteTarget.parentId)?.states.find(s => s.id === displayDeleteTarget.id)?.name || t('kbStateName' as any) || 'Unnamed State')
+        : displayDeleteTarget.type === 'entity'
+          ? (draftKey.entities.find(e => e.id === displayDeleteTarget.id)?.name || t('kbUnnamedEntity'))
+          : null
+  ) : null;
+
+  const deleteModalTitle = deleteTargetName !== null
+    ? `${t('kbDelete')} "${deleteTargetName}"`
+    : t('kbDelete');
 
   const deleteFeatureStatesCount = deleteTarget?.type === 'feature'
     ? (draftKey.features.find(f => f.id === deleteTarget.id)?.states?.length || 0)
@@ -523,6 +565,9 @@ export const KeyBuilder: React.FC<KeyBuilderProps> = ({ onExit, initialData, bui
     if (!editingMedia) return;
     if (editingMedia.onUpdate) {
       editingMedia.onUpdate(updates);
+      if (editingMedia.mediaObj) {
+        setEditingMedia(prev => prev && prev.mediaObj ? { ...prev, mediaObj: { ...prev.mediaObj, ...updates } } : prev);
+      }
     } else {
       if (editingMedia.type === 'feature') {
         updateFeatureMedia(editingMedia.itemId, editingMedia.mediaIndex, updates);
@@ -578,8 +623,7 @@ export const KeyBuilder: React.FC<KeyBuilderProps> = ({ onExit, initialData, bui
 
   const builderCenterContent = (
     <div
-      className="absolute flex items-center gap-2 z-10 transition-all duration-300"
-      style={{ left: '50%', transform: 'translateX(-50%)' }}
+      className="flex items-center gap-2 z-10 shrink-0 xl:absolute xl:left-1/2 xl:-translate-x-1/2 transition-all duration-300"
     >
       <div className="hidden md:flex relative items-center bg-black/5 dark:bg-white/5 p-1 rounded-full border border-black/5 dark:border-white/5 shadow-inner">
         <div ref={tabBgRef} className="absolute left-0 top-1 bottom-1 bg-panel-bg rounded-full shadow-sm transition-all duration-300 ease-out pointer-events-none" />
@@ -650,13 +694,13 @@ export const KeyBuilder: React.FC<KeyBuilderProps> = ({ onExit, initialData, bui
             onTouchEnd={disableSwipe ? undefined : handleTouchEnd}
             onTouchCancel={disableSwipe ? undefined : handleTouchCancel}
           >
-            <div className={`builder-mobile-view ${isSwiping ? 'is-swiping' : ''}`} style={{ '--mobile-tab-offset': `-${offsetIndex * 100}%`, '--swipe-offset': `${swipeOffset}px`, touchAction: activeTab === 'scoring' ? 'auto' : undefined, willChange: 'auto' } as React.CSSProperties}>
+            <div className={`builder-mobile-view ${isSwiping ? 'is-swiping' : ''}`} style={{ '--mobile-tab-offset': isRtl ? `${offsetIndex * 100}%` : `-${offsetIndex * 100}%`, '--swipe-offset': `${swipeOffset}px`, touchAction: activeTab === 'scoring' ? 'auto' : undefined, willChange: 'auto' } as React.CSSProperties}>
 
               {!isMobile ? (
                 <div className={`builder-panel ${['features', 'entities'].includes(activeTab) ? 'active' : ''}`} style={{ willChange: 'auto' }}>
                   {/* Desktop Combined Features & Entities */}
                   <div className="w-full h-full flex flex-row gap-4 min-w-0 min-h-0">
-                    <div className="w-1/2 h-full flex flex-col bg-panel-bg/90 backdrop-blur-xl border border-white/20 dark:border-white/10 rounded-3xl shadow-sm md:shadow-lg overflow-hidden min-w-0 min-h-0">
+                    <div className="w-1/2 h-full flex flex-col bg-panel-bg border border-white/20 dark:border-white/10 rounded-3xl shadow-sm md:shadow-lg overflow-hidden min-w-0 min-h-0">
                       <BuilderFeaturesTab
                         draftKey={draftKey} updateDraftKey={updateDraftKey} t={t as any}
                         addToast={addToast}
@@ -670,7 +714,7 @@ export const KeyBuilder: React.FC<KeyBuilderProps> = ({ onExit, initialData, bui
                         isSwiping={isSwiping}
                       />
                     </div>
-                    <div className="w-1/2 h-full flex flex-col bg-panel-bg/90 backdrop-blur-xl border border-white/20 dark:border-white/10 rounded-3xl shadow-sm md:shadow-lg overflow-hidden min-w-0 min-h-0">
+                    <div className="w-1/2 h-full flex flex-col bg-panel-bg border border-white/20 dark:border-white/10 rounded-3xl shadow-sm md:shadow-lg overflow-hidden min-w-0 min-h-0">
                       <BuilderEntitiesTab
                         draftKey={draftKey} updateDraftKey={updateDraftKey} t={t as any}
                         addToast={addToast}
@@ -690,7 +734,7 @@ export const KeyBuilder: React.FC<KeyBuilderProps> = ({ onExit, initialData, bui
                 <>
                   {/* Mobile Separated Features */}
                   <div className={`builder-panel ${activeTab === 'features' ? 'active' : ''}`} style={{ willChange: 'auto' }}>
-                    <div className="w-full h-full flex flex-col overflow-hidden bg-panel-bg/90 backdrop-blur-xl border border-white/20 dark:border-white/10 rounded-3xl shadow-sm md:shadow-lg min-w-0 min-h-0">
+                    <div className="w-full h-full flex flex-col overflow-hidden bg-panel-bg border border-white/20 dark:border-white/10 rounded-3xl shadow-sm md:shadow-lg min-w-0 min-h-0">
                       <BuilderFeaturesTab
                         draftKey={draftKey} updateDraftKey={updateDraftKey} t={t as any}
                         addToast={addToast}
@@ -708,7 +752,7 @@ export const KeyBuilder: React.FC<KeyBuilderProps> = ({ onExit, initialData, bui
 
                   {/* Mobile Separated Entities */}
                   <div className={`builder-panel ${activeTab === 'entities' ? 'active' : ''}`} style={{ willChange: 'auto' }}>
-                    <div className="w-full h-full flex flex-col overflow-hidden bg-panel-bg/90 backdrop-blur-xl border border-white/20 dark:border-white/10 rounded-3xl shadow-sm md:shadow-lg min-w-0 min-h-0">
+                    <div className="w-full h-full flex flex-col overflow-hidden bg-panel-bg border border-white/20 dark:border-white/10 rounded-3xl shadow-sm md:shadow-lg min-w-0 min-h-0">
                       <BuilderEntitiesTab
                         draftKey={draftKey} updateDraftKey={updateDraftKey} t={t as any}
                         addToast={addToast}
@@ -727,7 +771,7 @@ export const KeyBuilder: React.FC<KeyBuilderProps> = ({ onExit, initialData, bui
               )}
 
               <div className={`builder-panel ${activeTab === 'scoring' ? 'active' : ''} min-w-0 min-h-0`} style={{ willChange: 'auto' }}>
-                <div className="w-full h-full flex flex-col overflow-hidden bg-panel-bg/90 backdrop-blur-xl border border-white/20 dark:border-white/10 rounded-3xl shadow-sm md:shadow-lg min-w-0 min-h-0">
+                <div className="w-full h-full flex flex-col overflow-hidden bg-panel-bg border border-white/20 dark:border-white/10 rounded-3xl shadow-sm md:shadow-lg min-w-0 min-h-0">
                   <BuilderScoringTab draftKey={draftKey} updateDraftKey={updateDraftKey} t={t as any} isActive={activeTab === 'scoring'} isSwiping={isSwiping} />
                 </div>
               </div>
@@ -737,7 +781,7 @@ export const KeyBuilder: React.FC<KeyBuilderProps> = ({ onExit, initialData, bui
       </div>
 
       {/* Mobile Bottom Bar */}
-      <div className="flex md:hidden items-center justify-around bg-panel-bg/85 backdrop-blur-xl border border-white/20 dark:border-white/10 p-2 shrink-0 z-20 shadow-sm rounded-3xl m-2" style={{ marginBottom: 'calc(0.5rem + env(safe-area-inset-bottom))' }}>
+      <div className="flex md:hidden items-center justify-around bg-panel-bg border border-white/20 dark:border-white/10 p-2 shrink-0 z-20 shadow-sm rounded-3xl m-2" style={{ marginBottom: 'calc(0.5rem + env(safe-area-inset-bottom))' }}>
         <button onClick={() => setActiveTab('features')} className={`flex flex-col items-center gap-1 p-2 min-w-[70px] rounded-2xl transition-all duration-300 relative ${activeTab === 'features' ? 'text-accent bg-accent/10 shadow-inner scale-105' : 'text-gray-500 hover:text-accent hover:bg-hover-bg/50'}`}>
           <Icon name="Tags" size={22} className={activeTab === 'features' ? 'drop-shadow-sm' : ''} />
           <span className="text-[10px] font-bold text-center leading-none tracking-tight">{t('kbFeatures')}</span>
@@ -759,6 +803,7 @@ export const KeyBuilder: React.FC<KeyBuilderProps> = ({ onExit, initialData, bui
         onClose={() => setEditingMedia(null)}
         media={activeEditingMedia}
         t={t as any}
+        addToast={addToast}
         onUpdate={handleUpdateMedia}
       />
 
@@ -766,7 +811,7 @@ export const KeyBuilder: React.FC<KeyBuilderProps> = ({ onExit, initialData, bui
         isOpen={deleteTarget !== null}
         onClose={() => setDeleteTarget(null)}
         onConfirm={confirmDelete}
-        title={t('kbDelete')}
+        title={deleteModalTitle}
         message={
           <div className="flex items-start gap-3 text-red-500 bg-red-500/10 p-4 rounded-xl border border-red-500/20">
             <Icon name="TriangleAlert" size={24} className="shrink-0 mt-0.5" />
@@ -807,7 +852,7 @@ export const KeyBuilder: React.FC<KeyBuilderProps> = ({ onExit, initialData, bui
         </div>
       </Modal>
 
-      <BuilderMetadataModal isOpen={showMetadataModal} onClose={() => setShowMetadataModal(false)} draftKey={draftKey} updateDraftKey={updateDraftKey} t={t as any} />
+      <BuilderMetadataModal isOpen={showMetadataModal} onClose={() => setShowMetadataModal(false)} draftKey={draftKey} updateDraftKey={updateDraftKey} t={t as any} addToast={addToast} />
     </div>
   );
 };

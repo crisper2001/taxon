@@ -24,7 +24,7 @@ export const RenderFeatureNode: React.FC<RenderFeatureNodeProps> = (props) => {
   return <FeatureGroupNode {...props} />;
 };
 
-const FeatureGroupNode: React.FC<RenderFeatureNodeProps> = ({
+const FeatureGroupNode = React.memo<RenderFeatureNodeProps>(({
   node, keyData, chosenFeatures, onFeatureChange, onImageClick, t, expandedNodes, onToggleNode, matchingIds, depth = 0
 }) => {
   const isSearching = matchingIds !== null;
@@ -38,7 +38,7 @@ const FeatureGroupNode: React.FC<RenderFeatureNodeProps> = ({
 
   return (
     <div className={`feature-node relative transition-opacity duration-200`}>
-      <div data-search-match={isMatch ? "true" : undefined} onClick={() => hasChildren ? onToggleNode(node.id) : onImageClick(node.id)} className={`feature-node-header group/item relative flex items-center gap-2 p-1.5 rounded-xl transition-all duration-300 border border-transparent hover:bg-hover-bg/80 hover:shadow-md hover:backdrop-blur-sm cursor-pointer ${isDimmed ? 'opacity-30' : ''} ${isMatch ? 'bg-accent/20 shadow-inner' : ''} data-[search-active=true]:ring-2 data-[search-active=true]:ring-accent`} style={{ paddingLeft: `calc(${1.5 + depth * 1.5}rem + 0.5rem)` }}>
+      <div data-search-match={isMatch ? "true" : undefined} onClick={() => hasChildren ? onToggleNode(node.id) : onImageClick(node.id)} className={`feature-node-header group/item relative flex items-center gap-2 p-1.5 rounded-xl transition-[background-color,box-shadow,opacity,border-color] duration-300 border border-transparent shadow-none hover:bg-hover-bg/80 hover:shadow-md cursor-pointer ${isDimmed ? 'opacity-30' : ''} ${isMatch ? 'bg-accent/20 shadow-inner' : ''} data-[search-active=true]:ring-2 data-[search-active=true]:ring-accent`} style={{ paddingLeft: `calc(${1.5 + depth * 1.5}rem + 0.5rem)` }}>
         {hasChildren && (
           <button onClick={(e) => { e.stopPropagation(); onToggleNode(node.id); }} className={`w-7 h-7 flex items-center justify-center rounded-md cursor-pointer absolute z-20 transition-colors text-gray-500 hover:bg-black/10 dark:hover:bg-white/10 top-1/2 -translate-y-1/2`} style={{ left: `calc(${depth * 1.5}rem)` }}>
             <Icon name="ChevronRight" size={16} className={`transition-transform duration-200 ${isExpanded ? 'rotate-90' : ''}`} />
@@ -60,7 +60,7 @@ const FeatureGroupNode: React.FC<RenderFeatureNodeProps> = ({
       )}
     </div>
   );
-};
+});
 
 const FeatureLeafNode = React.memo<RenderFeatureNodeProps>(({
   node, keyData, chosenFeatures, onFeatureChange, onImageClick, t, expandedNodes, onToggleNode, matchingIds, parentFeature, depth = 0
@@ -76,7 +76,7 @@ const FeatureLeafNode = React.memo<RenderFeatureNodeProps>(({
   const Wrapper = isState ? 'label' : 'div';
 
   return (
-    <Wrapper data-search-match={isMatch ? "true" : undefined} onClick={!isState ? () => onImageClick(node.id) : undefined} className={`feature-item group/item relative flex items-center gap-2 p-1.5 rounded-xl transition-all duration-300 hover:bg-hover-bg/80 hover:shadow-md hover:backdrop-blur-sm cursor-pointer ${isSelected && !isState ? 'bg-accent/20 shadow-inner ring-2 ring-accent' : 'border border-transparent'} ${isDimmed ? 'opacity-30' : ''} ${isMatch ? 'bg-accent/20 shadow-inner' : ''} data-[search-active=true]:ring-2 data-[search-active=true]:ring-accent`} style={{ paddingLeft: `calc(${1.5 + depth * 1.5}rem + 0.5rem)` }}>
+    <Wrapper data-search-match={isMatch ? "true" : undefined} onClick={!isState ? () => onImageClick(node.id) : undefined} className={`feature-item group/item relative flex items-center gap-2 p-1.5 rounded-xl transition-[background-color,box-shadow,opacity,border-color] duration-300 shadow-none hover:bg-hover-bg/80 hover:shadow-md cursor-pointer ${isSelected && !isState ? 'bg-accent/20 shadow-inner ring-2 ring-accent' : 'border border-transparent'} ${isDimmed ? 'opacity-30' : ''} ${isMatch ? 'bg-accent/20 shadow-inner' : ''} data-[search-active=true]:ring-2 data-[search-active=true]:ring-accent`} style={{ paddingLeft: `calc(${1.5 + depth * 1.5}rem + 0.5rem)` }}>
       {hasMedia ? (
         <img src={media![0].url} alt={node.name} loading="lazy" onClick={(e) => { if (isState) e.preventDefault(); e.stopPropagation(); onImageClick(node.id); }} className={`object-cover rounded-lg shadow-sm cursor-pointer shrink-0 transition-transform duration-200 w-10 h-10 ${isState ? 'hover:scale-105' : 'group-hover/item:scale-105'}`} />
       ) : (

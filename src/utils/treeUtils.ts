@@ -39,6 +39,8 @@ export const findEntityNodePath = (nodes: EntityNode[], targetId: string, path: 
   return null;
 };
 
+export const MAX_TREE_DEPTH = 9;
+
 export const hasCycle = <T extends { id: string; parentId?: string }>(
   items: T[],
   draggedId: string,
@@ -50,6 +52,73 @@ export const hasCycle = <T extends { id: string; parentId?: string }>(
     current = items.find(x => x.id === current)?.parentId;
   }
   return false;
+};
+
+export const getItemDepth = <T extends { id: string; parentId?: string }>(
+  items: T[],
+  id: string | undefined
+): number => {
+  if (!id) return 0;
+  const parentById = new Map<string, string | undefined>();
+  for (let i = 0; i < items.length; i++) {
+    parentById.set(items[i].id, items[i].parentId);
+  }
+  let depth = 0;
+  let currentId: string | undefined = id;
+  const visited = new Set<string>();
+  while (currentId && !visited.has(currentId)) {
+    visited.add(currentId);
+    const parent = parentById.get(currentId);
+    if (!parent) break;
+    depth++;
+    currentId = parent;
+  }
+  return depth;
+};
+
+export const getSubtreeHeight = <T extends { id: string; parentId?: string }>(
+  items: T[],
+  rootId: string
+): number => {
+  const childrenByParent = new Map<string, string[]>();
+  for (let i = 0; i < items.length; i++) {
+    const pid = items[i].parentId;
+    if (pid) {
+      let arr = childrenByParent.get(pid);
+      if (!arr) {
+        arr = [];
+        childrenByParent.set(pid, arr);
+      }
+      arr.push(items[i].id);
+    }
+  }
+  const visited = new Set<string>();
+  const calc = (id: string): number => {
+    if (visited.has(id)) return 0;
+    visited.add(id);
+    const children = childrenByParent.get(id);
+    if (!children || children.length === 0) return 0;
+    let maxH = 0;
+    for (let i = 0; i < children.length; i++) {
+      const h = calc(children[i]);
+      if (h > maxH) maxH = h;
+    }
+    return 1 + maxH;
+  };
+  return calc(rootId);
+};
+
+export const canPlaceUnderParent = <T extends { id: string; parentId?: string }>(
+  items: T[],
+  draggedId: string,
+  newParentId: string | undefined,
+  maxDepth: number = MAX_TREE_DEPTH
+): boolean => {
+  if (!newParentId) return true;
+  if (hasCycle(items, draggedId, newParentId)) return false;
+  const newDepth = getItemDepth(items, newParentId) + 1;
+  const subtreeHeight = getSubtreeHeight(items, draggedId);
+  return newDepth + subtreeHeight <= maxDepth;
 };
 
 export const findMatchingFeatureIds = (

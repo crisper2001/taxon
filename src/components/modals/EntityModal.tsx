@@ -5,6 +5,7 @@ import type { KeyData, Media, ScoreType, Characteristic } from '../../types';
 import { translations } from '../../constants';
 import { useSwipe } from '../../hooks';
 import { findEntityNodePath } from '../../utils/treeUtils';
+import { useAppContext } from '../../context/AppContext';
 
 const SCORE_VALUE_MAP: Record<ScoreType, keyof typeof translations['en']> = {
   '0': 'scoreUncertain',
@@ -22,33 +23,40 @@ interface GroupNode {
   chars: Characteristic[];
 }
 
+const countGroupChars = (node: GroupNode): number =>
+  node.chars.length + Object.values(node.subgroups).reduce((sum, sub) => sum + countGroupChars(sub), 0);
+
 const RenderFeatureGroup: React.FC<{
   node: GroupNode;
   collapsedGroups: Set<string>;
   toggleGroup: (path: string) => void;
   getIconForChar: (char: Characteristic) => React.ReactElement;
-  getBadge: (char: { type: string, score?: ScoreType }) => React.ReactElement;
+  getBadge: (char: Characteristic) => React.ReactElement;
 }> = ({ node, collapsedGroups, toggleGroup, getIconForChar, getBadge }) => {
   const sortedSubgroups = (Object.values(node.subgroups) as GroupNode[]).sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
   const sortedChars = [...node.chars].sort((a, b) => a.text.localeCompare(b.text, undefined, { numeric: true }));
 
   return (
-    <>
+    <div className="flex flex-col gap-1.5">
       {sortedSubgroups.map(subgroup => {
         const isCollapsed = collapsedGroups.has(subgroup.path);
+        const charCount = countGroupChars(subgroup);
         return (
-          <div key={subgroup.path} className="mb-2 pl-2">
+          <div key={subgroup.path} className="flex flex-col">
             <button
               onClick={() => toggleGroup(subgroup.path)}
-              className="w-full text-left font-bold text-gray-500 flex items-center mb-1.5 text-sm bg-panel-bg/80 backdrop-blur-sm border border-white/20 dark:border-white/10 hover:bg-hover-bg/80 transition-all py-2 px-3 rounded-xl shadow-sm hover:shadow-md cursor-pointer focus:outline-none focus:ring-2 focus:ring-accent/50 gap-2"
+              className="w-full text-left font-bold text-gray-500 flex items-center text-sm bg-panel-bg/80 backdrop-blur-sm border border-black/5 dark:border-white/10 hover:bg-hover-bg/80 transition-colors py-2 px-3 rounded-xl shadow-xs cursor-pointer focus:outline-none focus:ring-2 focus:ring-accent/50 gap-2"
             >
               <span className="shrink-0 flex items-center justify-center">
                 <Icon name="ChevronRight" size={16} className={`transition-transform duration-200 ${isCollapsed ? '' : 'rotate-90'}`} />
               </span>
-              <span className="text-text wrap-break-words min-w-0">{subgroup.name}</span>
+              <span className="text-text wrap-break-words min-w-0 flex-1">{subgroup.name}</span>
+              <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-black/5 dark:bg-white/10 text-gray-500 shrink-0">
+                {charCount}
+              </span>
             </button>
             {!isCollapsed && (
-              <div className="border-l-2 border-border/50 ml-3.5 mb-3">
+              <div className="border-l-2 border-border/60 ml-4 pl-2.5 mt-1.5 mb-1">
                 <RenderFeatureGroup
                   node={subgroup}
                   collapsedGroups={collapsedGroups}
@@ -61,16 +69,20 @@ const RenderFeatureGroup: React.FC<{
           </div>
         );
       })}
-      {sortedChars.map((char, i) => (
-        <div key={i} className="flex justify-between items-center py-2.5 border-b border-border text-sm ml-3 gap-3 pr-2">
-          <div className="flex items-center gap-2 min-w-0">
-            <span className="shrink-0 flex items-center justify-center">{getIconForChar(char)}</span>
-            <span className="wrap-break-words min-w-0">{char.text}</span>
-          </div>
-          {getBadge(char)}
+      {sortedChars.length > 0 && (
+        <div className="flex flex-col divide-y divide-border/50 rounded-xl bg-bg/40 dark:bg-white/[0.02] border border-black/5 dark:border-white/5 overflow-hidden">
+          {sortedChars.map((char, i) => (
+            <div key={i} className="flex justify-between items-center py-2 px-3 text-sm gap-3 hover:bg-hover-bg/50 transition-colors">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <span className="shrink-0 flex items-center justify-center">{getIconForChar(char)}</span>
+                <span className="wrap-break-words min-w-0 text-text/90">{char.text}</span>
+              </div>
+              {getBadge(char)}
+            </div>
+          ))}
         </div>
-      ))}
-    </>
+      )}
+    </div>
   );
 };
 
@@ -84,6 +96,8 @@ interface EntityModalProps {
 }
 
 export const EntityModal: React.FC<EntityModalProps> = ({ isOpen, onClose, entityId, keyData, t, onImageClick }) => {
+  const { lang } = useAppContext();
+  const isRtl = lang === 'ar' || lang === 'he';
   const [activeEntityId, setActiveEntityId] = useState(entityId);
   const [isCopied, setIsCopied] = useState(false);
   const [navigationHistory, setNavigationHistory] = useState<string[]>([]);
@@ -94,15 +108,25 @@ export const EntityModal: React.FC<EntityModalProps> = ({ isOpen, onClose, entit
 
   const { swipeOffset, isSwiping, handleTouchStart, handleTouchMove, handleTouchEnd } = useSwipe(
     () => {
-      if (mobileTab === 'image') setMobileTab('details');
-      else if (mobileTab === 'details') setMobileTab('features');
+      if (isRtl) {
+        if (mobileTab === 'features') setMobileTab('details');
+        else if (mobileTab === 'details') setMobileTab('image');
+      } else {
+        if (mobileTab === 'image') setMobileTab('details');
+        else if (mobileTab === 'details') setMobileTab('features');
+      }
     },
     () => {
-      if (mobileTab === 'features') setMobileTab('details');
-      else if (mobileTab === 'details') setMobileTab('image');
+      if (isRtl) {
+        if (mobileTab === 'image') setMobileTab('details');
+        else if (mobileTab === 'details') setMobileTab('features');
+      } else {
+        if (mobileTab === 'features') setMobileTab('details');
+        else if (mobileTab === 'details') setMobileTab('image');
+      }
     },
-    mobileTab === 'image',
-    mobileTab === 'features'
+    isRtl ? mobileTab === 'features' : mobileTab === 'image',
+    isRtl ? mobileTab === 'image' : mobileTab === 'features'
   );
 
   useEffect(() => {
@@ -153,35 +177,41 @@ export const EntityModal: React.FC<EntityModalProps> = ({ isOpen, onClose, entit
 
   if (!entity) return <Modal isOpen={isOpen} onClose={onClose} title={t('loading')}><div /></Modal>;
 
-  const getBadge = (char: { type: string, score?: ScoreType, scoreName?: string, scoreColor?: string, scoreIcon?: string }) => {
-    let badgeClass = 'bg-gray-400 text-white';
+  const getBadge = (char: Characteristic) => {
+    let badgeClass = 'bg-gray-500/15 text-gray-600 dark:text-gray-300 border-gray-500/20';
     let badgeTextKey: keyof typeof translations['en'] = 'scoreUncertain';
     let badgeText = '';
+    let style: React.CSSProperties = {};
 
     if (char.type === 'numeric') {
-      badgeClass = 'bg-gray-500 text-white';
+      badgeClass = 'bg-gray-500/15 text-gray-600 dark:text-gray-300 border-gray-500/20';
       badgeTextKey = 'scoreInterval';
       badgeText = t(badgeTextKey);
     } else if (char.score) {
       if (SCORE_VALUE_MAP[char.score]) {
         badgeTextKey = SCORE_VALUE_MAP[char.score];
         switch (badgeTextKey) {
-          case 'scoreCommon': badgeClass = 'bg-blue-500 text-white'; break;
-          case 'scoreRare': badgeClass = 'bg-green-500 text-white'; break;
-          case 'scoreUncertain': badgeClass = 'bg-black text-white'; break;
-          case 'scoreCommonMisinterpret': badgeClass = 'bg-red-500 text-white'; break;
-          case 'scoreRareMisinterpret': badgeClass = 'bg-yellow-400 text-black'; break;
+          case 'scoreCommon': badgeClass = 'bg-blue-500/15 text-blue-600 dark:text-blue-400 border-blue-500/25'; break;
+          case 'scoreRare': badgeClass = 'bg-green-500/15 text-green-600 dark:text-green-400 border-green-500/25'; break;
+          case 'scoreUncertain': badgeClass = 'bg-gray-500/15 text-text border-gray-500/25'; break;
+          case 'scoreCommonMisinterpret': badgeClass = 'bg-red-500/15 text-red-600 dark:text-red-400 border-red-500/25'; break;
+          case 'scoreRareMisinterpret': badgeClass = 'bg-yellow-500/15 text-yellow-700 dark:text-yellow-400 border-yellow-500/25'; break;
         }
         badgeText = t(badgeTextKey);
       } else {
-        badgeClass = char.scoreColor ? 'text-white' : 'bg-accent text-white';
+        badgeClass = '';
         badgeText = char.scoreName || char.score;
+        const c = char.scoreColor || 'var(--color-accent)';
+        style = {
+          backgroundColor: `color-mix(in srgb, ${c} 15%, transparent)`,
+          color: c,
+          borderColor: `color-mix(in srgb, ${c} 30%, transparent)`
+        };
       }
     } else {
       badgeText = t(badgeTextKey);
     }
-    const style = char.scoreColor && char.score && !SCORE_VALUE_MAP[char.score] ? { backgroundColor: char.scoreColor } : {};
-    return <span className={`char-badge text-[11px] px-2.5 py-1 rounded-full font-bold shrink-0 whitespace-nowrap shadow-sm uppercase tracking-wider ${badgeClass}`} style={style}>{badgeText}</span>;
+    return <span className={`char-badge text-[10px] px-2.5 py-0.5 rounded-full font-bold shrink-0 whitespace-nowrap uppercase tracking-wider border ${badgeClass}`} style={style}>{badgeText}</span>;
   }
 
   const getIconForChar = (char: Characteristic): React.ReactElement => {
@@ -299,7 +329,7 @@ export const EntityModal: React.FC<EntityModalProps> = ({ isOpen, onClose, entit
     <Modal isOpen={isOpen} onClose={onClose} title={modalTitle} size="lg">
       <div className="flex flex-col h-[75vh] bg-bg/80 backdrop-blur-sm rounded-b-3xl overflow-hidden relative">
         <div className="flex md:contents flex-col grow min-h-0 overflow-hidden relative" onTouchStart={handleTouchStart} onTouchMove={handleTouchMove} onTouchEnd={handleTouchEnd}>
-          <div className={`entity-modal-mobile-view grow ${isSwiping ? 'is-swiping' : ''}`} style={{ '--mobile-tab-offset': `-${tabIndex * 100}%`, '--swipe-offset': `${swipeOffset}px` } as React.CSSProperties}>
+          <div className={`entity-modal-mobile-view grow ${isSwiping ? 'is-swiping' : ''}`} style={{ '--mobile-tab-offset': isRtl ? `${tabIndex * 100}%` : `-${tabIndex * 100}%`, '--swipe-offset': `${swipeOffset}px` } as React.CSSProperties}>
             <ImageViewer
               media={media}
               altText={entity.name}

@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useEffect, useRef } from 'react';
+import React, { useState, useMemo, useEffect, useRef, useCallback } from 'react';
 import { Panel } from './Panel';
 import type { KeyData, ChosenFeature, FeatureNode } from '../../types';
 import { RenderFeatureNode } from './FeatureNodeRenderer';
@@ -28,14 +28,14 @@ export const ChosenFeaturesPanel: React.FC<ChosenFeaturesPanelProps> = React.mem
   const { isFooterVisible, showFooter, hideFooter } = useAutoHideFooter();
   const hadSearchRef = useRef(false);
 
-  const handleToggleNode = (id: string) => {
+  const handleToggleNode = useCallback((id: string) => {
     setExpandedNodes(prev => {
       const newSet = new Set(prev);
       if (newSet.has(id)) newSet.delete(id);
       else newSet.add(id);
       return newSet;
     });
-  };
+  }, []);
 
   // 1. Create a new tree containing only chosen features and their ancestors
   const chosenTree = useMemo(() => {

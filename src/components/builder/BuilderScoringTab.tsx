@@ -109,11 +109,29 @@ export const BuilderScoringTab: React.FC<BuilderScoringTabProps> = React.memo(({
     }
   }, [currentMatchIndex, matches]);
 
+  const defaultStateValues = useMemo(() => getDefaultStateValues(t), [t]);
+  const scrollRafRef = useRef<number | null>(null);
+  const pendingScrollRef = useRef<{ top: number; left: number } | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (scrollRafRef.current !== null) cancelAnimationFrame(scrollRafRef.current);
+    };
+  }, []);
+
   const handleScroll = useCallback((e: React.UIEvent<HTMLDivElement>) => {
-    setScrollPos({
+    pendingScrollRef.current = {
       top: e.currentTarget.scrollTop,
       left: e.currentTarget.scrollLeft
-    });
+    };
+    if (scrollRafRef.current === null) {
+      scrollRafRef.current = requestAnimationFrame(() => {
+        scrollRafRef.current = null;
+        if (pendingScrollRef.current) {
+          setScrollPos(pendingScrollRef.current);
+        }
+      });
+    }
   }, []);
 
   const clearHighlight = useCallback(() => {
@@ -260,7 +278,7 @@ export const BuilderScoringTab: React.FC<BuilderScoringTabProps> = React.memo(({
       onMouseEnter={showFooter}
       onMouseLeave={hideFooter}
     >
-      <div className="p-4 border-b border-white/10 dark:border-white/5 flex items-center justify-between bg-header-bg/85 backdrop-blur-md shadow-sm shrink-0 md:rounded-tl-3xl z-50 gap-4">
+      <div className="p-4 border-b border-white/10 dark:border-white/5 flex items-center justify-between bg-header-bg shadow-sm shrink-0 md:rounded-tl-3xl z-50 gap-4">
         <div className="panel-title font-bold flex-1 min-w-0 flex items-center gap-2 whitespace-nowrap tracking-tight pr-2">
           <Icon name="Target" size={24} className="shrink-0 text-accent" />
           <span className="truncate min-w-0 text-lg text-accent bg-transparent" title={t('kbScoring')}>
@@ -269,7 +287,7 @@ export const BuilderScoringTab: React.FC<BuilderScoringTabProps> = React.memo(({
         </div>
         <div className="flex items-center gap-2 shrink-0">
           <div
-            className={`search-container group flex items-center gap-1 py-1.5 px-3 rounded-full relative transition-all duration-300 focus-within:bg-bg/80 focus-within:shadow-inner focus-within:backdrop-blur-md border border-transparent focus-within:border-white/10 cursor-text shrink-0 ${matches.length > 0 || searchTerm ? 'bg-bg/80 shadow-inner backdrop-blur-md border-white/10' : 'hover:bg-bg/50 cursor-pointer'}`}
+            className={`search-container group flex items-center gap-1 py-1.5 rounded-full relative transition-all duration-300 ease-in-out overflow-hidden shrink-0 border ${matches.length > 0 || searchTerm ? 'w-56 px-3 bg-bg shadow-inner border-white/10 cursor-text' : 'w-11 px-2.5 border-transparent hover:w-56 hover:px-3 hover:bg-bg/70 focus-within:w-56 focus-within:px-3 focus-within:bg-bg focus-within:shadow-inner focus-within:border-white/10 cursor-pointer focus-within:cursor-text'}`}
             onClick={() => searchInputRef.current?.focus()}
           >
             <Icon name="Search" className="shrink-0 text-gray-500" />
@@ -279,7 +297,7 @@ export const BuilderScoringTab: React.FC<BuilderScoringTabProps> = React.memo(({
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
               placeholder={t('search')}
-              className={`transition-all duration-300 ease-in-out border-none bg-transparent outline-none text-sm p-0 ${matches.length > 0 || searchTerm ? 'w-24 opacity-100' : 'w-0 opacity-0 group-hover:w-32 group-hover:opacity-100 focus:w-32 focus:opacity-100'}`}
+              className={`flex-1 min-w-0 transition-opacity duration-200 border-none bg-transparent outline-none text-sm p-0 ${matches.length > 0 || searchTerm ? 'opacity-100' : 'opacity-0 pointer-events-none group-hover:opacity-100 group-hover:pointer-events-auto focus:opacity-100 focus:pointer-events-auto'}`}
             />
             {searchTerm && (
               <button type="button" onClick={(e) => { e.stopPropagation(); setSearchTerm(''); searchInputRef.current?.focus(); }} className="p-0.5 hover:bg-accent/20 rounded cursor-pointer flex items-center justify-center text-gray-500 hover:text-accent transition-colors shrink-0" title={t('clearSearch')}>
@@ -287,7 +305,7 @@ export const BuilderScoringTab: React.FC<BuilderScoringTabProps> = React.memo(({
               </button>
             )}
             {matches.length > 0 && (
-              <div className="flex items-center gap-0.5 transition-opacity opacity-100 text-accent">
+              <div className="flex items-center gap-0.5 transition-opacity opacity-100 text-accent shrink-0">
                 <span className="text-xs font-medium whitespace-nowrap px-1">{currentMatchIndex + 1} / {matches.length}</span>
                 <button type="button" onClick={(e) => { e.stopPropagation(); setCurrentMatchIndex(prev => prev > 0 ? prev - 1 : matches.length - 1); }} className="p-0.5 hover:bg-accent/20 rounded cursor-pointer flex items-center justify-center" title={t('prevMatch')}><Icon name="ChevronUp" size={14} /></button>
                 <button type="button" onClick={(e) => { e.stopPropagation(); setCurrentMatchIndex(prev => prev < matches.length - 1 ? prev + 1 : 0); }} className="p-0.5 hover:bg-accent/20 rounded cursor-pointer flex items-center justify-center" title={t('nextMatch')}><Icon name="ChevronDown" size={14} /></button>
@@ -391,7 +409,7 @@ export const BuilderScoringTab: React.FC<BuilderScoringTabProps> = React.memo(({
                       <td key={`${e.id}-${s.id}`} className="p-2 border-b border-r border-border align-middle w-[1%] whitespace-nowrap">
                         {(() => {
                           const scoreVal = e.scores[s.id] as string;
-                          const vals = (s as any).values || getDefaultStateValues(t);
+                          const vals = (s as any).values || defaultStateValues;
                           const selectedVal = vals.find((v: any) => v.id === scoreVal);
                           return (
                             <div className="flex items-center justify-center w-full h-full min-h-[32px]" title={selectedVal?.name}>

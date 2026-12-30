@@ -26,7 +26,7 @@ export const BuilderListHeader: React.FC<BuilderListHeaderProps> = ({
   currentMatchIndex, setCurrentMatchIndex, onAdd, addTitle, addLabel, t
 }) => {
   return (
-    <div className="flex items-center justify-between p-3.5 border-b border-white/10 dark:border-white/5 bg-header-bg/85 backdrop-blur-md shadow-sm shrink-0 z-10">
+    <div className="flex items-center justify-between p-3.5 border-b border-white/10 dark:border-white/5 bg-header-bg shadow-sm shrink-0 z-10">
       <div className="panel-title font-bold flex-1 min-w-0 flex items-center gap-2 whitespace-nowrap tracking-tight pr-2">
         <Icon name={icon} size={24} className="shrink-0 text-accent opacity-90" />
         <span className="truncate min-w-0 text-accent text-lg bg-transparent" title={title}>{title}</span>
@@ -37,7 +37,7 @@ export const BuilderListHeader: React.FC<BuilderListHeaderProps> = ({
       </div>
       <div className="flex items-center gap-2 shrink-0">
         <div
-          className={`search-container group flex items-center gap-1 py-1.5 px-3 rounded-full relative transition-all duration-300 focus-within:bg-bg/80 focus-within:shadow-inner focus-within:backdrop-blur-md border border-transparent focus-within:border-white/10 cursor-text shrink-0 ${matchCount > 0 || searchTerm ? 'bg-bg/80 shadow-inner backdrop-blur-md border-white/10' : 'hover:bg-bg/50 cursor-pointer'}`}
+          className={`search-container group flex items-center gap-1 py-1.5 rounded-full relative transition-all duration-300 ease-in-out overflow-hidden shrink-0 border ${matchCount > 0 || searchTerm ? 'w-56 px-3 bg-bg shadow-inner border-white/10 cursor-text' : 'w-11 px-2.5 border-transparent hover:w-56 hover:px-3 hover:bg-bg/70 focus-within:w-56 focus-within:px-3 focus-within:bg-bg focus-within:shadow-inner focus-within:border-white/10 cursor-pointer focus-within:cursor-text'}`}
           onClick={() => searchInputRef.current?.focus()}
         >
           <Icon name="Search" className="shrink-0 text-gray-500" />
@@ -47,11 +47,11 @@ export const BuilderListHeader: React.FC<BuilderListHeaderProps> = ({
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
             placeholder={t('search')}
-            className={`transition-all duration-300 ease-in-out border-none bg-transparent outline-none text-sm p-0 ${matchCount > 0 || searchTerm ? 'w-24 opacity-100' : 'w-0 opacity-0 group-hover:w-32 group-hover:opacity-100 focus:w-32 focus:opacity-100'}`}
+            className={`flex-1 min-w-0 transition-opacity duration-200 border-none bg-transparent outline-none text-sm p-0 ${matchCount > 0 || searchTerm ? 'opacity-100' : 'opacity-0 pointer-events-none group-hover:opacity-100 group-hover:pointer-events-auto focus:opacity-100 focus:pointer-events-auto'}`}
           />
           {searchTerm && <button type="button" onClick={(e) => { e.stopPropagation(); setSearchTerm(''); searchInputRef.current?.focus(); }} className="p-0.5 hover:bg-accent/20 rounded cursor-pointer flex items-center justify-center text-gray-500 hover:text-accent transition-colors shrink-0" title={t('clearSearch')}><Icon name="X" size={14} /></button>}
           {matchCount > 0 && (
-            <div className="flex items-center gap-0.5 transition-opacity opacity-100 text-accent">
+            <div className="flex items-center gap-0.5 transition-opacity opacity-100 text-accent shrink-0">
               <span className="text-xs font-medium whitespace-nowrap px-1">{currentMatchIndex + 1} / {matchCount}</span>
               <button type="button" onClick={(e) => { e.stopPropagation(); setCurrentMatchIndex(prev => prev > 0 ? prev - 1 : matchCount - 1); }} className="p-0.5 hover:bg-accent/20 rounded cursor-pointer flex items-center justify-center" title={t('prevMatch')}><Icon name="ChevronUp" size={14} /></button>
               <button type="button" onClick={(e) => { e.stopPropagation(); setCurrentMatchIndex(prev => prev < matchCount - 1 ? prev + 1 : 0); }} className="p-0.5 hover:bg-accent/20 rounded cursor-pointer flex items-center justify-center" title={t('nextMatch')}><Icon name="ChevronDown" size={14} /></button>
