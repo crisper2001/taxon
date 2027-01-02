@@ -46,6 +46,9 @@ export async function callGeminiAPI(
       contents: contents,
       config: {
         systemInstruction: systemInstruction,
+        thinkingConfig: {
+          thinkingLevel: "low",
+        },
         responseMimeType: 'application/json',
         responseSchema: {
           type: Type.OBJECT,
@@ -179,4 +182,65 @@ export async function callGeminiAPI(
 
     throw new Error(`errApiUnknown: ${message}`);
   }
+}
+
+export async function transcribeAudioWithGemini(
+  audioBase64: string,
+  mimeType: string,
+  apiKey: string,
+  lang?: string
+): Promise<string> {
+  if (!apiKey) {
+    throw new Error("errApiKeyNotConfigured");
+  }
+
+  const cleanMimeType = mimeType.split(';')[0].trim() || 'audio/webm';
+  const ai = new GoogleGenAI({ apiKey });
+  const modelsToTry = ['gemini-helium', 'gemini-4-hydrogen', 'gemini-3.8-flash', 'gemini-3.6-flash'];
+  const langHint = lang ? ` The speaker's preferred language code is "${lang}".` : '';
+  const prompt = `Transcribe the spoken audio accurately into plain text.${langHint} Return ONLY the exact transcribed words, with no commentary, quotes, or timestamps. If no clear speech is detected, return an empty string.`;
+
+  let lastError: unknown;
+  for (const model of modelsToTry) {
+    try {
+      const response = await ai.models.generateContent({
+        model,
+        contents: [
+          {
+            role: 'user',
+            parts: [
+              { text: prompt },
+              { inlineData: { data: audioBase64, mimeType: cleanMimeType } }
+            ]
+          }
+        ]
+      });
+
+      let text = '';
+      if (response.candidates?.[0]?.content?.parts) {
+        text = response.candidates[0].content.parts.map((p: any) => p.text).filter(Boolean).join('');
+      }
+      if (!text) {
+        text = response.text || '';
+      }
+      return text.trim();
+    } catch (error: any) {
+      lastError = error;
+      const message = error.response?.data?.error?.message || error.message || '';
+      if (error.status === 403 || message.toLowerCase().includes('api key not valid') || message.toLowerCase().includes('forbidden')) {
+        throw new Error("errInvalidApiKey");
+      }
+      console.warn(`Transcription model ${model} failed, trying next... Error:`, message);
+    }
+  }
+
+  const err: any = lastError;
+  const message = err?.response?.data?.error?.message || err?.message || "An unknown error occurred.";
+  if (err?.status === 429 || message.toLowerCase().includes('quota') || message.toLowerCase().includes('too many requests') || message.toLowerCase().includes('exhausted')) {
+    throw new Error("errApiQuotaExceeded");
+  }
+  if (message.toLowerCase().includes('network') || message.toLowerCase().includes('fetch') || message.toLowerCase().includes('connect') || message.toLowerCase().includes('timeout')) {
+    throw new Error("errNetworkError");
+  }
+  throw new Error(`errApiUnknown: ${message}`);
 }

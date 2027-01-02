@@ -61,7 +61,16 @@ export const Header: React.FC<HeaderProps> = ({ isSidebarOpen, setSidebarOpen, l
       )}
       <div className="flex items-center z-20">
         {enableAi && (appMode === 'build' || (appMode === 'identify' && keyData)) ? (
-          <button onClick={() => setAiPanelVisible(true)} disabled={isAiPanelVisible} title={isAiPanelVisible ? undefined : t('assistant')} aria-hidden={isAiPanelVisible} className={`p-2 rounded-full transition-all duration-300 ${isAiPanelVisible ? 'opacity-0 scale-90 pointer-events-none' : 'opacity-90 hover:opacity-100 hover:bg-hover-bg/80 cursor-pointer shadow-sm border border-transparent dark:border-white/10 hover:border-black/10 dark:hover:border-white/20 hover:shadow-md'}`}>
+          <button
+            onClick={(e) => {
+              e.currentTarget.blur();
+              setAiPanelVisible(true);
+            }}
+            disabled={isAiPanelVisible}
+            tabIndex={isAiPanelVisible ? -1 : undefined}
+            title={isAiPanelVisible ? undefined : t('assistant')}
+            className={`p-2 rounded-full transition-all duration-300 ${isAiPanelVisible ? 'opacity-0 scale-90 pointer-events-none' : 'opacity-90 hover:opacity-100 hover:bg-hover-bg/80 cursor-pointer shadow-sm border border-transparent dark:border-white/10 hover:border-black/10 dark:hover:border-white/20 hover:shadow-md'}`}
+          >
             <Spot primaryColor="currentColor" secondaryColor="#f8fafb" mode="head" className="w-6 h-6 text-accent" />
           </button>
         ) : (

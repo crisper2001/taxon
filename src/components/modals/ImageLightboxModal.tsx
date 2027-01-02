@@ -12,26 +12,6 @@ interface ImageLightboxModalProps {
   startIndex: number;
 }
 
-const calculateBounds = (newX: number, newY: number, currentScale: number, wrapperEl: Element) => {
-  const img = wrapperEl.querySelector('img');
-  const slide = wrapperEl.closest('.slide-container');
-
-  if (!img || !slide) return { x: newX, y: newY };
-
-  const imgWidth = img.offsetWidth * currentScale;
-  const imgHeight = img.offsetHeight * currentScale;
-  const containerWidth = slide.clientWidth;
-  const containerHeight = slide.clientHeight;
-
-  const maxX = Math.max(0, (imgWidth - containerWidth) / 2);
-  const maxY = Math.max(0, (imgHeight - containerHeight) / 2);
-
-  return {
-    x: Math.min(Math.max(newX, -maxX), maxX),
-    y: Math.min(Math.max(newY, -maxY), maxY)
-  };
-};
-
 export const ImageLightboxModal: React.FC<ImageLightboxModalProps> = ({ isOpen, onClose, media, startIndex = 0 }) => {
   const { t, lang } = useAppContext();
   const isRtl = lang === 'ar' || lang === 'he';
@@ -224,8 +204,28 @@ export const ImageLightboxModal: React.FC<ImageLightboxModalProps> = ({ isOpen, 
     }
   };
 
+  const calculateBounds = useCallback((newX: number, newY: number, currentScale: number, wrapperEl?: Element) => {
+    const img = activeImgRef.current || wrapperEl?.querySelector('img');
+    const slide = activeSlideRef.current || wrapperEl?.closest('.slide-container');
+
+    if (!img || !slide) return { x: newX, y: newY };
+
+    const imgWidth = img.offsetWidth * currentScale;
+    const imgHeight = img.offsetHeight * currentScale;
+    const containerWidth = slide.clientWidth;
+    const containerHeight = slide.clientHeight;
+
+    const maxX = Math.max(0, (imgWidth - containerWidth) / 2);
+    const maxY = Math.max(0, (imgHeight - containerHeight) / 2);
+
+    return {
+      x: Math.min(Math.max(newX, -maxX), maxX),
+      y: Math.min(Math.max(newY, -maxY), maxY)
+    };
+  }, []);
   const handleTouchMove = (e: React.TouchEvent) => {
     if (e.touches.length === 2) {
+      if (pinchRef.current.distance === 0) return;
       const dist = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY);
       const ratio = dist / pinchRef.current.distance;
       const newScale = Math.min(Math.max(1, pinchRef.current.originScale * ratio), 5);

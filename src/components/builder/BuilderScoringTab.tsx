@@ -336,9 +336,9 @@ export const BuilderScoringTab: React.FC<BuilderScoringTabProps> = React.memo(({
                 const isActiveMatch = activeMatchId === e.id;
                 const isSearchDimmed = !!searchTerm && !isMatch;
                 return (
-                  <th key={e.id} data-search-match={isMatch ? "true" : undefined} data-search-active={isActiveMatch ? "true" : undefined} className={`sticky top-0 z-20 bg-header-bg py-2 px-3 border-b border-r border-border w-[1%] whitespace-nowrap align-bottom text-center transition-all duration-300 touch-pan-x ${isMatch ? 'after:absolute after:inset-0 after:bg-accent/20 after:pointer-events-none' : ''} ${isActiveMatch ? 'after:absolute after:inset-0 after:ring-2 after:ring-accent after:ring-inset after:pointer-events-none' : ''}`}>
-                    <div className={`inline-flex items-center justify-start font-bold h-40 relative z-10 pt-[calc(var(--depth)*0.75rem)] md:pt-[calc(var(--depth)*1.5rem)] transition-opacity duration-300 ${isSearchDimmed ? 'opacity-30' : ''}`} style={{ writingMode: 'vertical-rl', transform: 'rotate(180deg)', '--depth': depth } as React.CSSProperties}>
-                      <span className="truncate max-h-[140px] whitespace-nowrap text-accent" title={e.name}>{e.name || t('kbUnnamedEntity')}</span>
+                  <th key={e.id} data-search-match={isMatch ? "true" : undefined} data-search-active={isActiveMatch ? "true" : undefined} className={`sticky top-0 z-20 bg-header-bg py-1.5 px-1.5 md:py-2 md:px-3 border-b border-r border-border w-[1%] whitespace-nowrap align-bottom text-center transition-all duration-300 touch-pan-x ${isMatch ? 'after:absolute after:inset-0 after:bg-accent/20 after:pointer-events-none' : ''} ${isActiveMatch ? 'after:absolute after:inset-0 after:ring-2 after:ring-accent after:ring-inset after:pointer-events-none' : ''}`}>
+                    <div className={`inline-flex items-center justify-start font-bold h-24 md:h-40 relative z-10 text-xs md:text-base pt-[calc(var(--depth)*0.5rem)] md:pt-[calc(var(--depth)*1.5rem)] transition-opacity duration-300 ${isSearchDimmed ? 'opacity-30' : ''}`} style={{ writingMode: 'vertical-rl', transform: 'rotate(180deg)', '--depth': depth } as React.CSSProperties}>
+                      <span className="truncate max-h-[84px] md:max-h-[140px] whitespace-nowrap text-accent" title={e.name}>{e.name || t('kbUnnamedEntity')}</span>
                     </div>
                   </th>
                 )

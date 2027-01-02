@@ -250,22 +250,22 @@ export const PreferencesModal: React.FC<PreferencesModalProps> = ({ isOpen, onCl
                     </div>
                 </div>
 
-                <div className="flex items-center justify-around bg-panel-bg/85 backdrop-blur-xl border border-white/20 dark:border-white/10 p-2 shrink-0 z-20 shadow-lg rounded-3xl m-4 mt-0">
-                    <button onClick={() => setActiveTab('general')} className={`flex flex-col items-center gap-1 p-2 min-w-[65px] rounded-2xl transition-all duration-300 ${activeTab === 'general' ? 'text-accent bg-accent/10 shadow-inner scale-105' : 'text-gray-500 hover:text-accent hover:bg-hover-bg/50 cursor-pointer'}`}>
-                        <Icon name="Settings2" size={22} />
-                        <span className="text-[10px] font-bold text-center leading-none tracking-tight">{t('prefsGeneral' as any) || 'General'}</span>
+                <div className="flex items-center justify-around gap-1 bg-panel-bg/85 backdrop-blur-xl border border-white/20 dark:border-white/10 p-1.5 sm:p-2 shrink-0 z-20 shadow-lg rounded-3xl mx-3 mb-3 sm:m-4 sm:mt-0 overflow-hidden">
+                    <button onClick={() => setActiveTab('general')} className={`flex-1 min-w-0 flex flex-col items-center gap-1 px-1.5 py-2 sm:p-2 rounded-2xl transition-all duration-300 ${activeTab === 'general' ? 'text-accent bg-accent/10 shadow-inner' : 'text-gray-500 hover:text-accent hover:bg-hover-bg/50 cursor-pointer'}`}>
+                        <Icon name="Settings2" size={20} className="shrink-0 sm:w-[22px] sm:h-[22px]" />
+                        <span className="text-[10px] font-bold text-center leading-none tracking-tight truncate max-w-full">{t('prefsGeneral' as any) || 'General'}</span>
                     </button>
-                    <button onClick={() => setActiveTab('interface')} className={`flex flex-col items-center gap-1 p-2 min-w-[65px] rounded-2xl transition-all duration-300 ${activeTab === 'interface' ? 'text-accent bg-accent/10 shadow-inner scale-105' : 'text-gray-500 hover:text-accent hover:bg-hover-bg/50 cursor-pointer'}`}>
-                        <Icon name="Palette" size={22} />
-                        <span className="text-[10px] font-bold text-center leading-none tracking-tight">{t('interface' as any) || 'Interface'}</span>
+                    <button onClick={() => setActiveTab('interface')} className={`flex-1 min-w-0 flex flex-col items-center gap-1 px-1.5 py-2 sm:p-2 rounded-2xl transition-all duration-300 ${activeTab === 'interface' ? 'text-accent bg-accent/10 shadow-inner' : 'text-gray-500 hover:text-accent hover:bg-hover-bg/50 cursor-pointer'}`}>
+                        <Icon name="Palette" size={20} className="shrink-0 sm:w-[22px] sm:h-[22px]" />
+                        <span className="text-[10px] font-bold text-center leading-none tracking-tight truncate max-w-full">{t('interface' as any) || 'Interface'}</span>
                     </button>
-                    <button onClick={() => setActiveTab('ai')} className={`flex flex-col items-center gap-1 p-2 min-w-[65px] rounded-2xl transition-all duration-300 ${activeTab === 'ai' ? 'text-accent bg-accent/10 shadow-inner scale-105' : 'text-gray-500 hover:text-accent hover:bg-hover-bg/50 cursor-pointer'}`}>
-                        <Spot primaryColor="currentColor" secondaryColor="#f8fafb" mode="head" className="w-[22px] h-[22px]" />
-                        <span className="text-[10px] font-bold text-center leading-none tracking-tight">{t('prefsAI' as any) || 'Spot'}</span>
+                    <button onClick={() => setActiveTab('ai')} className={`flex-1 min-w-0 flex flex-col items-center gap-1 px-1.5 py-2 sm:p-2 rounded-2xl transition-all duration-300 ${activeTab === 'ai' ? 'text-accent bg-accent/10 shadow-inner' : 'text-gray-500 hover:text-accent hover:bg-hover-bg/50 cursor-pointer'}`}>
+                        <Spot primaryColor="currentColor" secondaryColor="#f8fafb" mode="head" className="w-[20px] h-[20px] sm:w-[22px] sm:h-[22px] shrink-0" />
+                        <span className="text-[10px] font-bold text-center leading-none tracking-tight truncate max-w-full">{t('prefsAI' as any) || 'Spot'}</span>
                     </button>
-                    <button onClick={() => setActiveTab('about')} className={`flex flex-col items-center gap-1 p-2 min-w-[65px] rounded-2xl transition-all duration-300 ${activeTab === 'about' ? 'text-accent bg-accent/10 shadow-inner scale-105' : 'text-gray-500 hover:text-accent hover:bg-hover-bg/50 cursor-pointer'}`}>
-                        <Icon name="Info" size={22} />
-                        <span className="text-[10px] font-bold text-center leading-none tracking-tight">{t('prefsAbout' as any) || 'About'}</span>
+                    <button onClick={() => setActiveTab('about')} className={`flex-1 min-w-0 flex flex-col items-center gap-1 px-1.5 py-2 sm:p-2 rounded-2xl transition-all duration-300 ${activeTab === 'about' ? 'text-accent bg-accent/10 shadow-inner' : 'text-gray-500 hover:text-accent hover:bg-hover-bg/50 cursor-pointer'}`}>
+                        <Icon name="Info" size={20} className="shrink-0 sm:w-[22px] sm:h-[22px]" />
+                        <span className="text-[10px] font-bold text-center leading-none tracking-tight truncate max-w-full">{t('prefsAbout' as any) || 'About'}</span>
                     </button>
                 </div>
             </div>

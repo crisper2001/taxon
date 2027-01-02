@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { Icon, Spot } from '../common';
 import { callGeminiAPI } from '../../services';
+import { useAppContext } from '../../context/AppContext';
 import type { KeyData, GeminiFeatureMatch, RawChatMessage, AiMessageVersion, ChatMessage } from '../../types';
 import { ConfirmModal } from '../modals';
 import { processImage } from '../../utils/imageUtils';
@@ -24,12 +25,28 @@ export interface AIAssistantProps {
 }
 
 export const AIAssistant: React.FC<AIAssistantProps> = ({ isVisible, onClose, keyData, onEntityClick, onImageClick, t, lang, geminiApiKey, chatHistory: rawChatHistory, setChatHistory: setRawChatHistory, appMode, getCurrentDraft }) => {
+  const { addToast } = useAppContext();
   const [userInput, setUserInput] = useState('');
   const [isThinking, setIsThinking] = useState(false);
   const consolidatedDescription = useRef("");
   const chatHistoryRef = useRef<HTMLDivElement>(null);
   const shouldScrollToBottom = useRef(true);
   const responseTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [showScrollToBottom, setShowScrollToBottom] = useState(false);
+
+  const handleScroll = () => {
+    const el = chatHistoryRef.current;
+    if (!el) return;
+    const distanceFromBottom = el.scrollHeight - el.scrollTop - el.clientHeight;
+    setShowScrollToBottom(distanceFromBottom > 120);
+  };
+
+  const scrollToBottom = () => {
+    chatHistoryRef.current?.scrollTo({
+      top: chatHistoryRef.current.scrollHeight,
+      behavior: 'smooth'
+    });
+  };
 
   useEffect(() => {
     return () => {
@@ -53,12 +70,18 @@ export const AIAssistant: React.FC<AIAssistantProps> = ({ isVisible, onClose, ke
 
   // Clears the current mode's chat history and revokes any active image blob URLs
   const handleClearHistory = () => {
+    if (responseTimeoutRef.current) {
+      clearTimeout(responseTimeoutRef.current);
+      responseTimeoutRef.current = null;
+    }
     rawChatHistory.forEach(msg => {
       if (msg.imageUrl && msg.imageUrl.startsWith('blob:')) {
         URL.revokeObjectURL(msg.imageUrl);
       }
     });
     setRawChatHistory([]);
+    setIsThinking(false);
+    setShowScrollToBottom(false);
     consolidatedDescription.current = "";
     if (selectedImage) {
       URL.revokeObjectURL(selectedImage.url);
@@ -212,6 +235,7 @@ export const AIAssistant: React.FC<AIAssistantProps> = ({ isVisible, onClose, ke
   useEffect(() => {
     if (shouldScrollToBottom.current) {
       chatHistoryRef.current?.scrollTo(0, chatHistoryRef.current.scrollHeight);
+      setShowScrollToBottom(false);
     }
     shouldScrollToBottom.current = true;
   }, [chatHistory]);
@@ -221,6 +245,11 @@ export const AIAssistant: React.FC<AIAssistantProps> = ({ isVisible, onClose, ke
     const clickable = target.closest('.clickable-entity');
     if (clickable && clickable.getAttribute('data-id')) {
       onEntityClick(clickable.getAttribute('data-id')!);
+      return;
+    }
+    const img = target.closest('img') as HTMLImageElement | null;
+    if (img?.src && img.closest('.markdown-body')) {
+      onImageClick?.(img.src);
     }
   }
 
@@ -239,6 +268,11 @@ export const AIAssistant: React.FC<AIAssistantProps> = ({ isVisible, onClose, ke
     }
 
     if ((!text.trim() && !currentImage) || isThinking || (appMode === 'identify' && !keyData)) return;
+
+    if (responseTimeoutRef.current) {
+      clearTimeout(responseTimeoutRef.current);
+      responseTimeoutRef.current = null;
+    }
 
     let currentHistory = overrideHistory || rawChatHistory;
 
@@ -445,7 +479,7 @@ ${relevantEntityProfiles.length > 0 ? JSON.stringify(relevantEntityProfiles) : `
 
       // Delay showing the response to make it feel less abrupt
       responseTimeoutRef.current = setTimeout(() => {
-        consolidatedDescription.current = response.updated_description;
+        consolidatedDescription.current = response.updated_description ?? consolidatedDescription.current;
         const currentSnapshot = getCurrentDraft?.();
         if (regenerateAiIndex !== undefined && regenerateAiIndex !== -1) {
           setRawChatHistory(prev => {
@@ -546,11 +580,20 @@ ${relevantEntityProfiles.length > 0 ? JSON.stringify(relevantEntityProfiles) : `
     if (isThinking || (appMode === 'identify' && !keyData)) return;
 
     const newHistory = rawChatHistory.slice(0, index); // exclude the message itself
+    const originalMsg = rawChatHistory[index];
 
     const lastAiMessage = newHistory.slice().reverse().find(m => m.sender === 'ai' && m.data);
     consolidatedDescription.current = lastAiMessage?.data?.updated_description || "";
 
-    const updatedUserMessage: RawChatMessage = { sender: 'user', content: newContent };
+    const updatedUserMessage: RawChatMessage = {
+      sender: 'user',
+      content: newContent,
+      ...(originalMsg?.imageUrl ? {
+        imageUrl: originalMsg.imageUrl,
+        imageBase64: originalMsg.imageBase64,
+        imageMimeType: originalMsg.imageMimeType
+      } : {})
+    };
     const historyForPrompt = [...newHistory, updatedUserMessage];
 
     setRawChatHistory(historyForPrompt);
@@ -591,13 +634,181 @@ ${relevantEntityProfiles.length > 0 ? JSON.stringify(relevantEntityProfiles) : `
     onClose();
   };
 
+  const handleLoadSampleConversation = () => {
+    const buildStarterAnswer =
+      'Here is a starter structure for a backyard bird identification key:\n\n### Suggested Structure\n- **Plumage Color** (categorical: *red*, *blue*, *brown*)\n- **Body Length** (numeric in cm)\n- Example species: **Northern Cardinal** and **Blue Jay**\n\nYou can expand the **AI Suggestions** panel below to add any of these directly into your key.';
+
+    const buildStarterData = {
+      updated_description: 'Backyard birds key with plumage color and body size.',
+      answer: buildStarterAnswer,
+      features_used: [],
+      entities_used: [],
+      suggested_features: [
+        {
+          name: 'Plumage Color',
+          description: 'Primary visible color of the adult bird.',
+          type: 'state',
+          states: [
+            { name: 'Red' },
+            { name: 'Blue' },
+            { name: 'Brown' }
+          ]
+        },
+        {
+          name: 'Body Length',
+          description: 'Tip of bill to tip of tail.',
+          type: 'numeric',
+          unit_prefix: 'centi',
+          base_unit: 'metre'
+        }
+      ],
+      suggested_entities: [
+        {
+          name: 'Northern Cardinal',
+          description: 'Medium-sized songbird with a distinctive crest.',
+          scores: [
+            { feature_name: 'Plumage Color', state_name: 'Red', score_value: 'Common' },
+            { feature_name: 'Body Length', score_value: '21 - 23 cm' }
+          ]
+        },
+        {
+          name: 'Blue Jay',
+          description: 'Passerine bird native to eastern North America.',
+          scores: [
+            { feature_name: 'Plumage Color', state_name: 'Blue', score_value: 'Common' },
+            { feature_name: 'Body Length', score_value: '22 - 30 cm' }
+          ]
+        }
+      ]
+    };
+
+    const identifyStarterAnswer =
+      'Based on your description, here is how I would narrow it down:\n\n- **Leaf surface:** glossy green\n- **Margin:** serrated\n- **Length:** ~12 cm\n\nTry checking the **venation pattern** (pinnate vs. palmate) and whether the leaves are arranged *opposite* or *alternate* on the stem.\n\nIf you can upload a photo of the underside of a leaf, I can help refine the match further.';
+
+    const identifyStarterData = {
+      updated_description: 'Glossy green leaves, serrated margins, ~12 cm long.',
+      answer: '',
+      features_used: [
+        { id: 'sample-feat-1', description: 'Leaf surface: Glossy green' },
+        { id: 'sample-feat-2', description: 'Leaf margin: Serrated' },
+        { id: 'sample-feat-3', description: 'Leaf length: 12 cm', value: 12 }
+      ],
+      entities_used: [],
+      suggested_features: [],
+      suggested_entities: []
+    };
+
+    const sampleHistory: RawChatMessage[] = appMode === 'build'
+      ? [
+        {
+          sender: 'user',
+          content: 'Can you help me start a key for common backyard birds? Include plumage color, body size, and two example species.'
+        },
+        {
+          sender: 'ai',
+          aiType: 'response',
+          data: buildStarterData,
+          versions: [
+            {
+              aiType: 'response',
+              data: buildStarterData
+            },
+            {
+              aiType: 'response',
+              data: {
+                updated_description: 'Alternative backyard birds key.',
+                answer: 'Alternative starter key with fewer features:\n- **Beak Shape**\n- **Song Pattern**',
+                features_used: [],
+                entities_used: [],
+                suggested_features: [],
+                suggested_entities: []
+              }
+            }
+          ],
+          currentVersionIndex: 0
+        },
+        {
+          sender: 'user',
+          content: 'That looks great! Should I add habitat as a feature too?'
+        },
+        {
+          sender: 'ai',
+          aiType: 'response',
+          data: {
+            updated_description: 'Backyard birds key with plumage color, body size, and habitat.',
+            answer: 'Yes! **Habitat** is a useful secondary feature when birds share similar plumage:\n1. *Urban / Garden*\n2. *Woodland*\n3. *Wetland*\n\nIt works especially well with `Match Any (OR)` since many species visit multiple habitats.',
+            features_used: [],
+            entities_used: [],
+            suggested_features: [],
+            suggested_entities: []
+          }
+        },
+        {
+          sender: 'user',
+          content: 'Great, can you also add a couple more common species?'
+        }
+      ]
+      : [
+        {
+          sender: 'user',
+          content: 'I found a specimen with glossy green leaves and serrated margins. It is about 12 cm long. What could it be?'
+        },
+        {
+          sender: 'ai',
+          aiType: 'response',
+          data: identifyStarterData,
+          versions: [
+            {
+              aiType: 'response',
+              data: identifyStarterData
+            },
+            {
+              aiType: 'response',
+              data: {
+                updated_description: 'Glossy green leaves, serrated margins, ~12 cm long.',
+                answer: 'Alternate phrasing: Glossy, serrated 12 cm leaves suggest checking leaf arrangement next.',
+                features_used: [],
+                entities_used: [],
+                suggested_features: [],
+                suggested_entities: []
+              }
+            }
+          ],
+          currentVersionIndex: 0
+        },
+        {
+          sender: 'user',
+          content: 'The leaves are opposite and the bark is smooth gray.'
+        },
+        {
+          sender: 'ai',
+          aiType: 'response',
+          data: {
+            updated_description: 'Glossy green serrated leaves (~12 cm), opposite arrangement, smooth gray bark.',
+            answer: 'Thanks! **Opposite leaf arrangement** combined with **smooth gray bark** significantly narrows the remaining candidates. Check the **Entities Remaining** panel for the closest matches.',
+            features_used: [],
+            entities_used: [],
+            suggested_features: [],
+            suggested_entities: []
+          }
+        },
+        {
+          sender: 'user',
+          content: 'Could it be a dogwood or a viburnum?'
+        }
+      ];
+
+    setRawChatHistory(sampleHistory);
+    setIsThinking(true);
+    shouldScrollToBottom.current = true;
+  };
+
   const isEnabled = appMode === 'build' || !!keyData;
 
 
   return (
     <div
-      className={`panel flex flex-col h-full w-full bg-panel-bg/90 border border-white/20 dark:border-white/10 rounded-2xl md:rounded-3xl transition-all duration-300 overflow-hidden relative ${isVisible ? 'shadow-sm md:shadow-lg opacity-100 backdrop-blur-xl' : 'shadow-none opacity-0 pointer-events-none'}`}
-      onDragOver={handleDragOver}
+      className={`panel flex flex-col h-full w-full bg-panel-bg md:bg-panel-bg/90 border border-white/20 dark:border-white/10 rounded-2xl md:rounded-3xl transition-all duration-300 overflow-hidden relative ${isVisible ? 'shadow-sm md:shadow-lg opacity-100 md:backdrop-blur-xl' : 'shadow-none opacity-0 pointer-events-none'}`} onDragOver={handleDragOver}
       onDragEnter={handleDragEnter}
       onDragLeave={handleDragLeave}
       onDrop={handleDrop}
@@ -625,50 +836,70 @@ ${relevantEntityProfiles.length > 0 ? JSON.stringify(relevantEntityProfiles) : `
             <Spot primaryColor="currentColor" secondaryColor="#f8fafb" mode="body" className="w-14 mb-5 text-accent drop-shadow-md" />
             <h3 className="text-3xl font-bold mb-3 tracking-tight  text-accent">{t('assistant')}</h3>
             <p className="text-base opacity-70 leading-relaxed">{isEnabled ? (appMode === 'build' ? t('aiBuildReady' as any) : t('aiReady')) : t('aiNeedKey')}</p>
+            {import.meta.env.DEV && (
+              <button
+                type="button"
+                onClick={handleLoadSampleConversation}
+                className="mt-5 px-3.5 py-1.5 rounded-xl text-xs font-semibold bg-accent/10 text-accent hover:bg-accent/20 border border-accent/20 transition-colors cursor-pointer flex items-center gap-1.5"
+              >
+                <Icon name="Bug" size={14} />
+                <span>Load Sample Chat (Dev)</span>
+              </button>
+            )}
           </div>
         </div>
       ) : (
         // Standard chat view
-        <div ref={chatHistoryRef} onClick={handleEntityClick} className="panel-content grow p-4 overflow-y-auto space-y-5">
-          {(() => {
-            const lastUserIndex = chatHistory.map(m => m.sender).lastIndexOf('user');
-            return chatHistory.map((msg, index) => {
-              const isLatestAi = msg.sender === 'ai' && index === chatHistory.length - 1;
-              const isLatestUser = msg.sender === 'user' && index === lastUserIndex;
-              return (
-                <ChatMessageBubble
-                  key={index}
-                  msg={msg}
-                  index={index}
-                  keyData={keyData}
-                  t={t}
-                  isLatestAi={isLatestAi}
-                  isLatestUser={isLatestUser}
-                  onRegenerate={handleRegenerate}
-                  onEditSubmit={handleEditSubmit}
-                  onVersionChange={handleVersionChange}
-                  isThinking={isThinking}
-                  onImageClick={onImageClick}
-                  appMode={appMode}
-                />
-              );
-            });
-          })()}
-          {isThinking && chatHistory.length > 0 && chatHistory[chatHistory.length - 1].sender === 'user' && (
-            <div className="chat-message flex animate-fade-in-up duration-300 ease-out justify-start mb-2">
-              <div className="msg-content w-3/4 p-4 rounded-3xl shadow-sm bg-header-bg/90 backdrop-blur-md rounded-bl-sm border border-white/20 dark:border-white/10">
-                {/* <div className="flex items-center gap-2 mb-3 opacity-70">
-                  <Icon name="LoaderCircle" className="animate-spin w-4 h-4 text-accent" />
-                  <span className="text-xs font-medium uppercase tracking-wider text-accent">{t('aiAnalyzing')}</span>
-                </div> */}
-                <div className="space-y-2 animate-pulse">
-                  <div className="h-3 bg-border rounded w-full"></div>
-                  <div className="h-3 bg-border rounded w-5/6"></div>
-                  <div className="h-3 bg-border rounded w-4/6"></div>
+        <div className="relative grow min-h-0 flex flex-col overflow-hidden">
+          <div
+            ref={chatHistoryRef}
+            onScroll={handleScroll}
+            onClick={handleEntityClick}
+            className="panel-content grow p-4 overflow-y-auto space-y-5"
+          >
+            {(() => {
+              const lastUserIndex = chatHistory.map(m => m.sender).lastIndexOf('user');
+              return chatHistory.map((msg, index) => {
+                const isLatestAi = msg.sender === 'ai' && index === chatHistory.length - 1;
+                const isLatestUser = msg.sender === 'user' && index === lastUserIndex;
+                return (
+                  <ChatMessageBubble
+                    key={index}
+                    msg={msg}
+                    index={index}
+                    keyData={keyData}
+                    t={t}
+                    isLatestAi={isLatestAi}
+                    isLatestUser={isLatestUser}
+                    onRegenerate={handleRegenerate}
+                    onEditSubmit={handleEditSubmit}
+                    onVersionChange={handleVersionChange}
+                    isThinking={isThinking}
+                    onImageClick={onImageClick}
+                    appMode={appMode}
+                  />
+                );
+              });
+            })()}
+            {isThinking && chatHistory.length > 0 && chatHistory[chatHistory.length - 1].sender === 'user' && (
+              <div className="chat-message flex animate-fade-in-up duration-300 ease-out justify-start mb-2">
+                <div className="msg-content px-1 py-2">
+                  <span className="text-base bg-linear-to-r from-text/25 via-text/70 to-text/25 bg-clip-text text-transparent animate-text-shimmer">
+                    {t('aiThinking')}
+                  </span>
                 </div>
               </div>
-            </div>
-          )}
+            )}
+          </div>
+
+          <button
+            type="button"
+            onClick={scrollToBottom}
+            title={t('scrollToBottom' as any) || 'Scroll to bottom'}
+            className={`absolute bottom-4 left-1/2 -translate-x-1/2 p-3 bg-accent/95 backdrop-blur-md border border-white/20 text-white rounded-full shadow-lg hover:bg-accent-hover transition-all duration-300 z-10 cursor-pointer ${showScrollToBottom ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-8 pointer-events-none'}`}
+          >
+            <Icon name="ArrowDown" size={20} />
+          </button>
         </div>
       )}
       <ChatInputForm
@@ -684,6 +915,9 @@ ${relevantEntityProfiles.length > 0 ? JSON.stringify(relevantEntityProfiles) : `
         geminiApiKey={geminiApiKey}
         appMode={appMode}
         keyData={keyData}
+        lang={lang}
+        onImageClick={onImageClick}
+        onVoiceError={addToast}
       />
       <div className="text-[11px] text-center text-gray-500 pb-3 px-4 opacity-70">
         {t('aiDisclaimer')}
